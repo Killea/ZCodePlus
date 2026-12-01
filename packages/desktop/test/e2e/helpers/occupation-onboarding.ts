@@ -12,6 +12,10 @@ export async function skipOccupationOnboardingIfPresent(
       (await $(sel(TID_TASK_SETTINGS_BUTTON)).isExisting()),
     { timeout: 30000 },
   );
+  // 营销弹窗不要求职业引导同时存在；无引导时它也会盖住设置页列表。
+  if (!options.keepCloudDialog) {
+    await closeCloudContentDialogIfPresent();
+  }
   // 新隔离 profile 可能进入职业引导，按真实 UI 跳过三步，不改全局测试夹具。
   for (
     let step = 0;
@@ -26,11 +30,14 @@ export async function skipOccupationOnboardingIfPresent(
     await skip.click();
   }
   await $('[data-testid="onboarding-page"]').waitForExist({ reverse: true, timeout: 15000 });
+  if (!options.keepCloudDialog) {
+    await closeCloudContentDialogIfPresent();
+  }
 }
 
 // 测试后端的真实营销投放（如 2026-11 的版本介绍弹窗）会盖住引导页，「跳过」一直不可点，
 // 整条用例开局就失败。弹窗是真实流程的一部分：出现就按用户操作点关闭，不出现不等待。
-async function closeCloudContentDialogIfPresent() {
+export async function closeCloudContentDialogIfPresent() {
   const dialog = $('[data-testid="cloud-content-dialog"]');
   if (!(await dialog.isDisplayed())) return;
   await dialog.$('[data-slot="dialog-close"]').click();
