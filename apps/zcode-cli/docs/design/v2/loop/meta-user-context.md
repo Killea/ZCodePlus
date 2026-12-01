@@ -145,7 +145,29 @@ systems are not snapshotted, so they always follow their runtime's value.
 The rest of this section describes the behavior when the value is on.
 
 The model sees a token budget in two places. The budget is fixed at 15000000;
-only the on/off value above is configurable. It applies to every provider and model.
+only the on/off value above is configurable. It applies to every provider and model
+**except a model that manages its own context window** — the model exposes
+`requestCapabilities.readSessionContext` (devin-acp and other ACP agent
+executors). Such a model's real context and compaction are owned by the agent:
+the budget number is computed from ZCode's counter (and the agent's `usage`
+never lands in the persisted `input`/`output` baseline), so for it the value is
+a wrong constant and telling it is useless. Therefore, with the current
+execution model self-managing its context:
+
+1. The system prompt built for that model does not get the budget line (the
+   builder gate reads the model passed to
+   `createContextBuilderFromSnapshot`; a session model change rebuilds the
+   system and switches the line with the model, same as the on/off value).
+2. Input attachment collection adds no `total_tokens_reminder`; the counter is
+   left untouched. The gate reads the current step model, so subagents and
+   workflow children running on such a model are covered by the same rule.
+
+Reminders a session stored before a model switch replay unchanged in their
+original position (byte stability of an already-sent prefix); only new
+collections stop. A model that lacks the capability is unaffected by this
+rule.
+
+For every other model the budget is sent in two places:
 
 1. The system prompt ends with the line
    `<total_tokens>15000000 tokens left</total_tokens>`. See

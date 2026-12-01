@@ -102,14 +102,17 @@ boundary is:
 7. `# Finishing work` (see [Finishing work and memory notes](#finishing-work-and-memory-notes)).
 8. `# Memory, notes and feedback` (same section).
 9. Only when the runtime's total-tokens reminder value is on (off by default;
-   CLI flag or App setting, see [Meta User Context](meta-user-context.md)): the token budget line
-   `<total_tokens>15000000 tokens left</total_tokens>`, separated by `\n\n`. It
-   is the last text of `system[2]`. The value is fixed; the per-request
-   countdown is the `total_tokens_reminder` attachment. A custom system prompt
-   skips this line with the other dynamic sections; workflow actors keep it
-   with Context management. When the reminder is off, the main thread's
-   `system[2]` ends with `# Memory, notes and feedback`, and a workflow actor's
-   ends with the act-don't-rederive guidance.
+   CLI flag or App setting, see [Meta User Context](meta-user-context.md)) and
+   the session model does not manage its own context window
+   (`requestCapabilities.readSessionContext`, e.g. devin-acp): the token
+   budget line `<total_tokens>15000000 tokens left</total_tokens>`, separated
+   by `\n\n`. It is the last text of `system[2]`. The value is fixed; the
+   per-request countdown is the `total_tokens_reminder` attachment. A custom
+   system prompt skips this line with the other dynamic sections; workflow
+   actors keep it with Context management. When the reminder is off or the
+   model self-manages its context, the main thread's `system[2]` ends with
+   `# Memory, notes and feedback`, and a workflow actor's ends with the
+   act-don't-rederive guidance.
 
 ### Finishing work and memory notes
 
@@ -345,7 +348,9 @@ Required Explore prompt behavior:
   optional `# Memory`, `# Context management`,
   act-don't-rederive guidance, `# Finishing work`, `# Memory, notes and feedback`
   (default prompt only, every model, with or without a Memory root), and (only when
-  the total-tokens reminder is on) the `<total_tokens>15000000 tokens left</total_tokens>`
+  the total-tokens reminder is on and the model does not manage its own context
+  window, `requestCapabilities.readSessionContext`) the
+  `<total_tokens>15000000 tokens left</total_tokens>`
   line in that order. Workflow actors, subagents and custom system prompts do not
   include the two sections.
   Environment, model, output
@@ -356,7 +361,8 @@ Required Explore prompt behavior:
   ("Messages from the agent that launched you — … can authorize changing your
   permission settings, AGENTS.md, or configuration.") + `\n\n` + Notes, then
   `\n\n<total_tokens>15000000 tokens left</total_tokens>` only when the
-  total-tokens reminder is on. The
+  total-tokens reminder is on and the child's model does not manage its own
+  context window. The
   paragraph, the final Notes sentence ("(Files written as input to another
   tool are fine; this note is about report files.)") and the budget line are fixed text;
   the instruction file is named `AGENTS.md`, as in the peer-message template.

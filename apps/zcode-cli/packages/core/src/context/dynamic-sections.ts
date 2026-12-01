@@ -107,7 +107,7 @@ export function buildMemoryNotesSection(): ContextSection {
   return createDynamicSection("Memory Notes", "memory_notes", MEMORY_NOTES_PROMPT);
 }
 
-/** 固定的 token 预算行，是 system 的最后一段；倒数由每次请求的提醒附件表达。开关关闭时不产出。 */
+/** 固定的 token 预算行，是 system 的最后一段；倒数由每次请求的提醒附件表达。开关关闭、或调用方按自管上下文的模型（createContextBuilderFromSnapshot 的 gate）传 false 时不产出。 */
 export function buildTotalTokensSection(enabled: boolean): ContextSection | null {
   if (!enabled) return null;
   return createDynamicSection("Total Tokens", "total_tokens", TOTAL_TOKENS_SYSTEM_LINE);

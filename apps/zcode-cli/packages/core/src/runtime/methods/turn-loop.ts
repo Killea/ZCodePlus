@@ -445,6 +445,12 @@ async function appendTotalTokensReminder(
   fromUser: boolean,
 ): Promise<void> {
   if (runtime.config.totalTokensReminder?.enabled !== true) return;
+  // 自管上下文的模型（devin-acp 等 ACP executor）不发预算倒数：分母是 ZCode 内部
+  // 固定预算，分子取最近一条带 usage 的 assistant 的 input+output，而 ACP 的 usage
+  // 只有 contextTokens/contextWindow、不落 input/output 基线——算出来是恒定或
+  // 张冠李戴的错值，且其自管上下文与压缩，送剩余量没有意义（spec: loop/meta-user-context.md）。
+  // 按当前 step 模型判断：子 agent/工作流 child 与运行中换模都由同一规则覆盖。
+  if (state.model.requestCapabilities?.readSessionContext !== undefined) return;
   const entries = state.turnRequestState.entries;
   const decision = decideTotalTokensReminder({
     reason,

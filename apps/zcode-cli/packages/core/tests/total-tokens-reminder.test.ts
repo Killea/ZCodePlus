@@ -104,6 +104,8 @@ async function fixture(
     taskType?: "subagent_child" | "workflow_child";
     /** 小上下文窗口：上下文接近 50000 时触发 auto compaction。 */
     smallWindow?: boolean;
+    /** 自管上下文的模型（devin-acp 等 ACP）：带 readSessionContext 能力。 */
+    selfManagingContext?: boolean;
   } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "total-tokens-reminder-"));
@@ -130,6 +132,12 @@ async function fixture(
   let toolCallIndex = 0;
   const modelFactory = createTestModelFactory({
     properties: { supportsMidConversationSystem: options.mcs === true },
+    ...(options.selfManagingContext
+      ? {
+          // 冷起无已提交 usage：与 devin bridge 的真实返回一致（读不到快照）。
+          requestCapabilities: { readSessionContext: () => undefined },
+        }
+      : {}),
     async generateText(request) {
       if (JSON.stringify(request.messages).includes(SUMMARY_MARKER)) {
         summaryRequests.push(request);
@@ -727,5 +735,54 @@ describe("total-tokens reminder value per runtime", () => {
     await runtime.executeTurn("count");
     expect(childRequests).toHaveLength(1);
     expect(leadingSystemText(childRequests[0]!).includes(TOTAL_TOKENS_SYSTEM_LINE)).toBe(enabled);
+  });
+});
+
+// 自管上下文的模型（devin-acp 等 ACP）：预算倒数对它是恒定或张冠李戴的错值
+//（usage 只有 contextTokens/contextWindow，不落 input/output 基线），且其自管
+// 上下文与压缩——system 预算行与 total_tokens_reminder 都不产出（spec:
+// loop/meta-user-context.md「except a model that manages its own context window」）。
+describe("total-tokens reminder with a self-managing context model", () => {
+  it.each([{ mcs: false }, { mcs: true }])(
+    "sends no budget line and no reminder to a main session %j",
+    async ({ mcs }) => {
+      const f = await fixture({ mcs, selfManagingContext: true });
+      // 工具批次是常态下的第二个收集点：有能力的模型在这一步也不再产出。
+      f.script(
+        { input: 1000, output: 5, tool: true },
+        { input: 2400, output: 7, tool: true },
+        { input: 2600, output: 9 },
+      );
+      await f.runtime.executeTurn("first prompt");
+      f.script({ input: 3000, output: 10, tool: true }, { input: 3100, output: 3 });
+      await f.runtime.executeTurn("second prompt");
+
+      expect(f.mainRequests).toHaveLength(5);
+      for (const request of f.mainRequests) {
+        expect(hasTotalTokensText(request)).toBe(false);
+        expect(leadingSystemText(request).endsWith(DEFAULT_SYSTEM_END)).toBe(true);
+      }
+    },
+  );
+
+  it("gives a self-managing subagent no budget line and no reminder after a tool batch", async () => {
+    const f = await fixture({ taskType: "subagent_child", selfManagingContext: true });
+    f.script({ input: 1000, output: 5, tool: true }, { input: 1100, output: 2 });
+    await f.runtime.executeTurn("child task");
+    expect(f.mainRequests).toHaveLength(2);
+    for (const request of f.mainRequests) {
+      expect(hasTotalTokensText(request)).toBe(false);
+      expect(leadingSystemText(request).endsWith(DEFAULT_SYSTEM_END)).toBe(true);
+    }
+  });
+
+  it("gives a self-managing workflow child no budget line and no reminder", async () => {
+    const f = await fixture({ taskType: "workflow_child", selfManagingContext: true });
+    f.script({ input: 1000, output: 5, tool: true }, { input: 1100, output: 2 });
+    await f.runtime.executeTurn("workflow step");
+    for (const request of f.mainRequests) {
+      expect(hasTotalTokensText(request)).toBe(false);
+      expect(leadingSystemText(request).endsWith(DEFAULT_SYSTEM_END)).toBe(true);
+    }
   });
 });

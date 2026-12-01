@@ -109,6 +109,8 @@ export function createTestModelFactory(implementation: {
     request: ModelRequest,
     observation: TestModelExecutionObservation,
   ) => AsyncIterable<ModelEvent>;
+  /** 模拟请求能力（如自管上下文的 readSessionContext）；缺省沿用基础 Model（无能力）。 */
+  requestCapabilities?: Model["requestCapabilities"];
 }): RuntimeModelFactory {
   return (input) => {
     implementation.onCreate?.(input);
@@ -153,6 +155,9 @@ export function createTestModelFactory(implementation: {
           : (implementation.reasoningLevels ?? (["low", "high"] as const));
       return Object.freeze({
         ...model,
+        ...(implementation.requestCapabilities
+          ? { requestCapabilities: implementation.requestCapabilities }
+          : {}),
         optionSpecs: Object.freeze({
           ...model.optionSpecs,
           reasoningLevel: Object.freeze({

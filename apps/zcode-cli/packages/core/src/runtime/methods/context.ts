@@ -162,7 +162,12 @@ export function createContextBuilderFromSnapshot(
     // 执行模型属于 model step，不写回可复用的 Context Source。
     this.config.envInfo = envInfo;
   }
-  const totalTokensReminder = this.config.totalTokensReminder?.enabled === true;
+  // 自管上下文的模型（devin-acp 等 ACP executor）的 system 不带预算行：
+  // 数值按 ZCode 计数器计算，对它是恒定或张冠李戴的错值（spec: loop/meta-user-context.md）。
+  // 按传入的执行模型判断；同步预览路径（getContextBuilder）不传 model，保持既有行为。
+  const totalTokensReminder =
+    this.config.totalTokensReminder?.enabled === true &&
+    options.model?.requestCapabilities?.readSessionContext === undefined;
   if (this.config.subagentContext) {
     return createSubagentContextBuilder({
       agentPrompt: this.config.subagentContext.agentPrompt,
