@@ -5310,6 +5310,8 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.modelApiFormat.openaiCompatible": "OpenAI Compatible",
   "settings.modelProvider.modelApiFormat.openaiResponses": "OpenAI Responses",
   "settings.modelProvider.contextWindow": "Context window",
+  "settings.modelProvider.contextWindowDevinAcpNote":
+    "Devin manages context compression itself. This value is only used for capacity display and as a fallback when Devin does not report a context size.",
   "settings.modelProvider.capabilities": "Model capabilities",
   "settings.modelProvider.supportsToolCall": "Tool calls",
   "settings.modelProvider.supportsJsonSchemaOutput": "Structured output",

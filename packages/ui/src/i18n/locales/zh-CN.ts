@@ -4953,6 +4953,8 @@ const zhCN: Record<string, string> = {
   "settings.modelProvider.modelApiFormat.openaiCompatible": "OpenAI Compatible",
   "settings.modelProvider.modelApiFormat.openaiResponses": "OpenAI Responses",
   "settings.modelProvider.contextWindow": "上下文窗口",
+  "settings.modelProvider.contextWindowDevinAcpNote":
+    "Devin 自行管理上下文压缩；该值仅用于容量展示，并在 Devin 未上报上下文大小时作为兜底。",
   "settings.modelProvider.capabilities": "模型能力",
   "settings.modelProvider.supportsToolCall": "工具调用",
   "settings.modelProvider.supportsJsonSchemaOutput": "结构化输出",

@@ -4906,6 +4906,8 @@ const jaJP: Record<string, string> = {
   "settings.modelProvider.modelApiFormat.openaiCompatible": "OpenAI Compatible",
   "settings.modelProvider.modelApiFormat.openaiResponses": "OpenAI Responses",
   "settings.modelProvider.contextWindow": "コンテキストウィンドウ",
+  "settings.modelProvider.contextWindowDevinAcpNote":
+    "Devin はコンテキスト圧縮を自ら管理します。この値は容量表示に使用され、Devin がコンテキストサイズを報告しない場合のフォールバックとしてのみ使われます。",
   "settings.modelProvider.capabilities": "モデルの機能",
   "settings.modelProvider.supportsToolCall": "ツール呼び出し",
   "settings.modelProvider.supportsJsonSchemaOutput": "構造化出力",

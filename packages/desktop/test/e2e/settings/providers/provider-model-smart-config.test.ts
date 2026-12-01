@@ -1,5 +1,5 @@
 import { NodePersonalProviderConfigRepository } from "@zcode/provider-node";
-import { manualModelConfigSchema } from "@zcode/provider";
+import { manualModelConfigSchema, ProviderConfig } from "@zcode/provider";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -13,6 +13,7 @@ import { clearAppData, clickTestIdByDom, getE2EAppDataPaths } from "#e2e/helpers
 import { restartIntoWorkspace, seedReplayProvider } from "#e2e/helpers/model-provider-restart";
 import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 import { seedPersonalProviderConfig } from "#e2e/helpers/model-provider-restart-config";
+import { closeCloudContentDialogIfPresent } from "#e2e/helpers/occupation-onboarding";
 
 const footer = () => $('[data-model-settings-footer="true"]');
 const mode = () => $('[data-model-recommended-config="true"] [role="switch"]');
@@ -45,6 +46,11 @@ const finish = async (save: boolean) => {
         : './/button[normalize-space(.)="Cancel" or normalize-space(.)="取消"]',
     )
     .click();
+};
+const waitForModelSettingsDialogClosed = async (timeout?: number) => {
+  await footer().waitForExist({ reverse: true, ...(timeout === undefined ? {} : { timeout }) });
+  // 营销投放会在模型弹窗关闭后的无对话框空档补弹出；本 spec 不验证投放，按真实用户关闭。
+  await closeCloudContentDialogIfPresent();
 };
 
 describe("Todo90/92 添加与编辑共享智能配置", () => {
@@ -92,7 +98,7 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       await idInput().setValue(modelId);
       expect(await context().getValue()).toBe(filled);
       await finish(false);
-      await footer().waitForExist({ reverse: true });
+      await waitForModelSettingsDialogClosed();
       expect((await repository.read()).models.toJSON()).toEqual(before);
 
       await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_MODEL_BUTTON);
@@ -140,7 +146,7 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
         expect(await control.getAttribute("aria-pressed")).toBe(String(expectedFormats[field]));
       }
       await finish(true);
-      await footer().waitForExist({ reverse: true, timeout: 15000 });
+      await waitForModelSettingsDialogClosed(15000);
       const fixed = (await repository.read()).models.getExactRule(providerId, modelId);
       expect(fixed?.type).toBe("manual-provider-model");
       expect(fixed?.config.properties?.contextWindow).toBe(123456);
@@ -181,7 +187,7 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       await mode().waitForEnabled({ timeout: 15000 });
       await context().setValue("234567");
       await finish(true);
-      await footer().waitForExist({ reverse: true, timeout: 15000 });
+      await waitForModelSettingsDialogClosed(15000);
       const smart = (await repository.read()).models.getExactRule(providerId, modelId);
       expect(smart?.type).toBe("provider-model");
       expect(smart?.config.enabled).toBe(false);
@@ -204,7 +210,7 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       await browser.waitUntil(async () => (await context().getValue()) === "", { timeout: 15000 });
       await context().setValue("345678");
       await finish(true);
-      await footer().waitForExist({ reverse: true, timeout: 15000 });
+      await waitForModelSettingsDialogClosed(15000);
       const restored = (await repository.read()).models.getExact(providerId, modelId);
       expect(restored?.properties?.contextWindow).toBe(345678);
       expect(restored?.enabled).toBe(false);
@@ -296,13 +302,13 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       await editor().setValue(personal);
       expect(await editor().getValue()).toBe(personal);
       await finish(false);
-      await footer().waitForExist({ reverse: true });
+      await waitForModelSettingsDialogClosed();
       expect(await readFile(file, "utf8")).toBe(before);
       await edit();
       await editor().setValue(personal);
       expect(await editor().getValue()).toBe(personal);
       await finish(true);
-      await footer().waitForExist({ reverse: true });
+      await waitForModelSettingsDialogClosed();
       expect(
         (await repository.read()).models.getExact(providerId, modelId)?.optionSpecs?.reasoningLevel
           ?.map,
@@ -310,7 +316,7 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       await edit();
       expect(await editor().getValue()).toBe(personal);
       await finish(false);
-      await footer().waitForExist({ reverse: true });
+      await waitForModelSettingsDialogClosed();
 
       const beforeAdd = await readFile(file, "utf8");
       await clickTestIdByDom(TID_MODEL_PROVIDER_ADD_MODEL_BUTTON);
@@ -320,11 +326,88 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       );
       expect(await editor().getValue()).toBe("");
       await finish(false);
-      await footer().waitForExist({ reverse: true });
+      await waitForModelSettingsDialogClosed();
       expect(await readFile(file, "utf8")).toBe(beforeAdd);
     } finally {
       repository.dispose();
       await clearViewport();
+    }
+  });
+
+  it("SC90-02：Devin ACP 模型暴露上下文窗口并保存个人覆盖", async function () {
+    this.timeout(120_000);
+    const providerId = "devin-acp";
+    const modelId = "swe-2.1-max";
+    const file = getE2EAppDataPaths().configFile;
+    const repository = new NodePersonalProviderConfigRepository({
+      filePath: file,
+      pollingIntervalMs: false,
+    });
+    try {
+      await prepareV4ConversationE2E({ skipProvider: true });
+      await restartIntoWorkspace({
+        afterElectronProcessExit: async () => {
+          await seedPersonalProviderConfig(file, {
+            id: providerId,
+            label: "Devin (Local Agent)",
+            templateId: "devin-acp",
+            apiFormat: "devin-acp",
+            apiKey: "e2e-only",
+            baseURL: "http://127.0.0.1:1",
+            models: [{ id: modelId, contextWindow: 128_000, maxOutputTokens: 32_000 }],
+          });
+          await repository.update((current) => {
+            const rule = current.providers.getRule(providerId);
+            if (!rule) throw new Error("Devin ACP provider seed missing");
+            return {
+              ...current,
+              providers: current.providers.setRule({
+                ...rule,
+                templateId: "devin-acp",
+                // 正式个人层只保留成员等稀疏覆盖；access/api 由 devin-acp 模板提供。
+                config: new ProviderConfig({
+                  group: "standard-personal",
+                  personalModelIds: [modelId],
+                }),
+              }),
+            };
+          });
+        },
+      });
+
+      await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON);
+      await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "modelProvider"));
+      await clickTestIdByDom(testId(TID_MODEL_PROVIDER_NAV_ITEM, `custom:${providerId}`));
+      const row = () => $(`[data-model-provider-model-id="${modelId}"]`);
+      await row().waitForExist({ timeout: 15_000 });
+      await row().$("button:has(svg.lucide-pencil)").click();
+
+      const input = () => $('[data-model-context-window="true"]');
+      await input().waitForExist({ timeout: 15_000 });
+      expect(await input().getValue()).toBe("128000");
+      expect(await $('[data-model-context-window-devin-note="true"]').isExisting()).toBe(true);
+      expect(await $('[data-model-max-output="true"]').isExisting()).toBe(false);
+      // devin-acp 只暴露上下文窗口；最大输出与流式空闲超时仍由 agent/runner 语义隐藏。
+      expect(await $$('[data-model-settings-group="tokens"] input')).toHaveLength(1);
+
+      await input().setValue("256000");
+      await finish(true);
+      await waitForModelSettingsDialogClosed(15_000);
+      await browser.waitUntil(
+        async () =>
+          (await repository.read()).models.getExact(providerId, modelId)?.properties
+            ?.contextWindow === 256_000,
+        { timeout: 15_000, timeoutMsg: "Devin ACP contextWindow 个人覆盖未落盘" },
+      );
+      const saved = (await repository.read()).models.getExactRule(providerId, modelId);
+      expect(saved?.type).toBe("provider-model");
+      expect(saved?.config.properties?.contextWindow).toBe(256_000);
+      await browser.waitUntil(async () => (await row().getText()).includes("256K"), {
+        timeout: 15_000,
+        timeoutMsg: "模型行容量 badge 未更新为 256K",
+      });
+    } finally {
+      repository.dispose();
     }
   });
 });

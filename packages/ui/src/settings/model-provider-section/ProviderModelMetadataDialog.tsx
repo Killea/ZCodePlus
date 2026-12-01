@@ -131,9 +131,13 @@ export function ProviderModelMetadataDialog({
     compositionActiveRef.current = false;
   };
   const maxOutputTokensInputDisabled = mode === "add" && !draft.idValue.trim();
-  // devin-acp 由 Devin agent 自控上下文、输出与流式超时；这些 ZCode 侧字段对其无效，
-  // 隐藏避免误导（底层占位值仍保留以满足模型校验）。
-  const hideTokenFields = providerAccess?.type === "devin-acp";
+  // devin-acp 的输出上限仅作校验占位、流式超时因绕过 AI SDK runner 而不生效，
+  // 两个字段隐藏避免误导。contextWindow 仍然暴露：它服务模型列表容量展示与
+  // context meter 上报缺省兜底（见 apps/zcode-cli/docs/design/v2/devin-acp-model.md
+  // 「设置弹窗的字段暴露」）；隐藏输入时用户只能接受通用继承容量，无法按
+  // Devin 模型修正个人覆盖。
+  const isDevinAcpProvider = providerAccess?.type === "devin-acp";
+  const hideAgentManagedTokenFields = isDevinAcpProvider;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {mode === "edit" ? (
@@ -209,14 +213,12 @@ export function ProviderModelMetadataDialog({
               </div>
             </div>
           </ModelSettingsGroup>
-          {hideTokenFields ? null : (
-            <>
-            <ModelSettingsGroup group="tokens">
-              <div className="space-y-3">
-                <div>
-                  <div className="mb-1 block text-ui-base text-foreground-subtle">
-                    <ModelConfigInputLabel field="contextWindow" htmlFor={contextWindowInputId} />
-                  </div>
+          <ModelSettingsGroup group="tokens">
+            <div className="space-y-3">
+              <div>
+                <div className="mb-1 block text-ui-base text-foreground-subtle">
+                  <ModelConfigInputLabel field="contextWindow" htmlFor={contextWindowInputId} />
+                </div>
                 <Input
                   {...TECHNICAL_INPUT_ATTRIBUTES}
                   id={contextWindowInputId}
@@ -226,6 +228,7 @@ export function ProviderModelMetadataDialog({
                   pattern="[0-9]*"
                   size="lg"
                   value={draft.contextWindowValue}
+                  data-model-context-window="true"
                   data-personal-override={overridden(
                     "contextWindowValue",
                     personalConfig?.properties?.contextWindow !== undefined,
@@ -250,84 +253,98 @@ export function ProviderModelMetadataDialog({
                   onCompositionEnd={handleCompositionEnd}
                   onKeyDown={handleTechnicalInputKeyDown}
                 />
+                {isDevinAcpProvider ? (
+                  <p
+                    className="mt-1 text-ui-sm text-foreground-subtle"
+                    data-model-context-window-devin-note="true"
+                  >
+                    {intl.formatMessage({
+                      id: "settings.modelProvider.contextWindowDevinAcpNote",
+                    })}
+                  </p>
+                ) : null}
               </div>
             </div>
           </ModelSettingsGroup>
-          <ModelSettingsGroup group="tokens">
-            <div className="space-y-3">
-              <div data-model-max-output="true">
-                <div className="mb-1 flex items-center gap-2">
-                  <div className="text-ui-base text-foreground-subtle">
-                    <ModelConfigInputLabel field="maxOutputTokens" htmlFor={maxOutputInputId} />
+          {hideAgentManagedTokenFields ? null : (
+            <>
+              <ModelSettingsGroup group="tokens">
+                <div className="space-y-3">
+                  <div data-model-max-output="true">
+                    <div className="mb-1 flex items-center gap-2">
+                      <div className="text-ui-base text-foreground-subtle">
+                        <ModelConfigInputLabel field="maxOutputTokens" htmlFor={maxOutputInputId} />
+                      </div>
+                      {addModelConfigResolutionPending ? (
+                        <span
+                          className="inline-flex shrink-0 items-center text-foreground-subtlest"
+                          role="status"
+                        >
+                          <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                          <span className="sr-only">
+                            {intl.formatMessage({ id: "common.loading" })}
+                          </span>
+                        </span>
+                      ) : null}
+                    </div>
+                    <Input
+                      {...TECHNICAL_INPUT_ATTRIBUTES}
+                      id={maxOutputInputId}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      size="lg"
+                      value={draft.maxOutputTokensValue}
+                      data-personal-override={overridden(
+                        "maxOutputTokensValue",
+                        personalConfig?.optionSpecs?.maxOutputTokens?.max !== undefined,
+                      )}
+                      className={modelEditorControlStyle(
+                        overridden(
+                          "maxOutputTokensValue",
+                          personalConfig?.optionSpecs?.maxOutputTokens?.max !== undefined,
+                        ),
+                      )}
+                      placeholder={
+                        draft.useRecommendedConfigValue === false ||
+                        inheritedConfig?.optionSpecs?.maxOutputTokens?.max === undefined
+                          ? undefined
+                          : String(inheritedConfig.optionSpecs.maxOutputTokens.max)
+                      }
+                      disabled={maxOutputTokensInputDisabled}
+                      aria-label={intl.formatMessage({
+                        id: "settings.modelProvider.maxOutputTokens",
+                      })}
+                      aria-busy={addModelConfigResolutionPending}
+                      onChange={(event) =>
+                        onDraftChange({ maxOutputTokensValue: event.target.value })
+                      }
+                      onFocus={selectFocusedInputText}
+                      onCompositionStart={handleCompositionStart}
+                      onCompositionEnd={handleCompositionEnd}
+                      onKeyDown={handleTechnicalInputKeyDown}
+                    />
                   </div>
-                  {addModelConfigResolutionPending ? (
-                    <span
-                      className="inline-flex shrink-0 items-center text-foreground-subtlest"
-                      role="status"
-                    >
-                      <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
-                      <span className="sr-only">
-                        {intl.formatMessage({ id: "common.loading" })}
-                      </span>
-                    </span>
-                  ) : null}
                 </div>
-                <Input
-                  {...TECHNICAL_INPUT_ATTRIBUTES}
-                  id={maxOutputInputId}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  size="lg"
-                  value={draft.maxOutputTokensValue}
-                  data-personal-override={overridden(
-                    "maxOutputTokensValue",
-                    personalConfig?.optionSpecs?.maxOutputTokens?.max !== undefined,
-                  )}
-                  className={modelEditorControlStyle(
-                    overridden(
-                      "maxOutputTokensValue",
-                      personalConfig?.optionSpecs?.maxOutputTokens?.max !== undefined,
-                    ),
+              </ModelSettingsGroup>
+              <ModelSettingsGroup group="tokens">
+                <StreamIdleTimeoutField
+                  inputId={streamIdleTimeoutInputId}
+                  value={draft.streamIdleTimeoutValue}
+                  overridden={overridden(
+                    "streamIdleTimeoutValue",
+                    personalConfig?.properties?.streamIdleTimeoutMs !== undefined,
                   )}
                   placeholder={
                     draft.useRecommendedConfigValue === false ||
-                    inheritedConfig?.optionSpecs?.maxOutputTokens?.max === undefined
+                    inheritedConfig?.properties?.streamIdleTimeoutMs == null
                       ? undefined
-                      : String(inheritedConfig.optionSpecs.maxOutputTokens.max)
+                      : String(inheritedConfig.properties.streamIdleTimeoutMs / 1000)
                   }
-                  disabled={maxOutputTokensInputDisabled}
-                  aria-label={intl.formatMessage({
-                    id: "settings.modelProvider.maxOutputTokens",
-                  })}
-                  aria-busy={addModelConfigResolutionPending}
-                  onChange={(event) => onDraftChange({ maxOutputTokensValue: event.target.value })}
-                  onFocus={selectFocusedInputText}
-                  onCompositionStart={handleCompositionStart}
-                  onCompositionEnd={handleCompositionEnd}
-                  onKeyDown={handleTechnicalInputKeyDown}
+                  onChange={(streamIdleTimeoutValue) => onDraftChange({ streamIdleTimeoutValue })}
+                  onCommit={() => void commit()}
                 />
-              </div>
-            </div>
-          </ModelSettingsGroup>
-          <ModelSettingsGroup group="tokens">
-            <StreamIdleTimeoutField
-              inputId={streamIdleTimeoutInputId}
-              value={draft.streamIdleTimeoutValue}
-              overridden={overridden(
-                "streamIdleTimeoutValue",
-                personalConfig?.properties?.streamIdleTimeoutMs !== undefined,
-              )}
-              placeholder={
-                draft.useRecommendedConfigValue === false ||
-                inheritedConfig?.properties?.streamIdleTimeoutMs == null
-                  ? undefined
-                  : String(inheritedConfig.properties.streamIdleTimeoutMs / 1000)
-              }
-              onChange={(streamIdleTimeoutValue) => onDraftChange({ streamIdleTimeoutValue })}
-              onCommit={() => void commit()}
-            />
-          </ModelSettingsGroup>
+              </ModelSettingsGroup>
             </>
           )}
           <ModelEditorAdvanced

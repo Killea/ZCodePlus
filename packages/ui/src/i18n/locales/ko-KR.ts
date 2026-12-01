@@ -4787,6 +4787,8 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.modelApiFormat.openaiCompatible": "OpenAI Compatible",
   "settings.modelProvider.modelApiFormat.openaiResponses": "OpenAI Responses",
   "settings.modelProvider.contextWindow": "컨텍스트 창",
+  "settings.modelProvider.contextWindowDevinAcpNote":
+    "Devin은 컨텍스트 압축을 스스로 관리합니다. 이 값은 용량 표시에 사용되며 Devin이 컨텍스트 크기를 보고하지 않을 때만 대체 값으로 사용됩니다.",
   "settings.modelProvider.capabilities": "모델 기능",
   "settings.modelProvider.supportsToolCall": "도구 호출",
   "settings.modelProvider.supportsJsonSchemaOutput": "구조화된 출력",

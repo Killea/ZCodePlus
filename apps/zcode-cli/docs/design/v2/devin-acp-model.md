@@ -337,6 +337,28 @@ used, size, cost?}` — el mismo dato que muestra `devin` en su propia UI
 - `usage_update` es extensión **unstable** de ACP (sin capability de cliente);
   se consume si llega, se ignora si no.
 
+静态 `model.properties.contextWindow` 对 devin-acp 并非纯名义值，它有两个
+真实消费者（都不影响 Devin 侧实际上下文行为）：
+
+1. 模型选择菜单/设置列表里每个可用模型旁的容量展示（来自
+   `model.available[].contextWindow`，会话开始前即可见）。
+2. context meter 容量的兜底：`usage.contextWindow` 缺省（`usage_update` 未到达
+   或未携带 `size`）时回退到该静态值。Devin 上报在场时永远优先。
+
+### 设置弹窗的字段暴露
+
+模型元数据编辑弹窗（`ProviderModelMetadataDialog`）对 devin-acp provider：
+
+- **暴露** `contextWindow`：上述两个消费者让它成为用户需要管理的真实配置。
+  通用内置模型规则能提供继承兜底，但隐藏输入时用户无法按 Devin 模型修正
+  容量（例如把 1M 默认值改为 256K）。输入框旁标注「Devin 自管上下文压缩；
+  该值仅用于容量展示与上报缺省兜底」。
+- **继续隐藏** `maxOutputTokens` 与 `streamIdleTimeoutMs`：executor 语义上
+  不消费输出上限（仅校验占位），devin-acp 不走 AI SDK runner 的
+  retry/idle-timeout 路径，暴露会误导用户以为生效。
+- 隐藏字段仍按既有草稿/继承链参与提交校验与占位；本次只把容量所有权交还给
+  用户，不改变 maxOutputTokens、streamIdleTimeoutMs 或智能/固定配置模式语义。
+
 ### 上下文与记忆注入
 
 `request.messages` 中 system 角色内容由 ContextBuilder 组装为最多三条：
@@ -355,6 +377,17 @@ used, size, cost?}` — el mismo dato que muestra `devin` en su propia UI
 resource part 与 text part 一次 `session/prompt` 内同发；按内容 hash 去重，
 只在仅新 ACP session 的首个 prompt 随 resource part 发送（v1 不做中途变化重发）。记忆写回由 zcode 既有 Extraction 负责
 （transcript 含 Devin 流回文本，闭环成立）。
+
+ZCode 的 token 预算倒数（`total_tokens_reminder` 附件与 system 末尾的
+`<total_tokens>15000000 tokens left</total_tokens>` 行，App 设置/CLI 开关，
+默认关闭）**不发给 Devin**：分母是 ZCode 内部固定预算，分子取最近一条带
+usage 的 assistant 的 input+output，而 devin 的 usage 只有 `contextTokens`/
+`contextWindow`、不落 input/output 基线——算出来对 Devin 是恒定或张冠李戴
+的错值，且 Devin 自管上下文与压缩，送剩余量没有意义。runtime 按当前执行
+模型的 `requestCapabilities.readSessionContext` 能力短路收集与 system 段
+（spec：`loop/meta-user-context.md`）；换回本地模型后恢复。模型切换前已落库
+的提醒按字节稳定性原样回放，不追溯过滤。`all-dynamic` 策略下 system 块本身
+已不含该行，白名单过滤只是第二道防线。
 
 workspace 规则文件（`AGENTS.md`、`.claude/`、`.cursor/` 等）由 Devin 自身的
 `load_cwd_rules` 原生加载（实测扫描 devin/agents_standard/cursor/windsurf/
@@ -489,6 +522,7 @@ authenticate(methodId:"devin-browser", meta:{api_key?})
   vocab-dict 连接）。是否有 per-spawn 禁用开关未确认；若有按默认关闭+透传列表
   精确控制更佳。
 - Devin session 的真实 context 长度/compact 行为归 Devin 管；ZCode 侧的
-  contextWindow/maxOutputTokens 仅为名义值。
+  maxOutputTokens 仅为名义值，contextWindow 只服务容量展示与兜底（见
+  「设置弹窗的字段暴露」），不影响 Devin 侧压缩。
 - Devin CLI 版本漂移：discovery 设 minVersion；协议字段以 advertised
   capabilities 为准，不假设 `_meta` 扩展。

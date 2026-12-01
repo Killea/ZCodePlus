@@ -4891,6 +4891,8 @@ const ruRU: Record<string, string> = {
   "settings.modelProvider.modelApiFormat.openaiCompatible": "Совместимый с OpenAI",
   "settings.modelProvider.modelApiFormat.openaiResponses": "OpenAI Responses",
   "settings.modelProvider.contextWindow": "Контекстное окно",
+  "settings.modelProvider.contextWindowDevinAcpNote":
+    "Devin сам управляет сжатием контекста. Это значение используется только для отображения ёмкости и как резервное значение, если Devin не сообщает размер контекста.",
   "settings.modelProvider.capabilities": "Возможности модели",
   "settings.modelProvider.supportsToolCall": "Вызовы инструментов",
   "settings.modelProvider.supportsJsonSchemaOutput": "Структурированный вывод",
