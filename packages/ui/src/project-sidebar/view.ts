@@ -73,6 +73,11 @@ export function compareProjectTaskRows(
   right: ProjectTask,
   kind: ProjectRowSelection["kind"],
 ): number {
+  // 2026-12-05 裁决：普通分区（项目内 / 任务区）不再排除置顶任务，置顶整体排在分区顶部；
+  // 置顶组内仍沿用运行优先与更新时间排序。全局置顶区全部为置顶行，此分支天然不生效。
+  if (kind === "project" && left.pinned !== right.pinned) {
+    return left.pinned ? -1 : 1;
+  }
   return (
     (kind === "timeline" || kind === "unread"
       ? compareTaskListItemsByTime(left, right, "updated")
@@ -95,11 +100,12 @@ export function selectProjectRows(
     .filter((task) => {
       if (selection.kind === "pinned") return task.pinned && !task.archived;
       if (selection.kind === "timeline") return !task.archived;
+      // 2026-12-05 裁决：置顶任务不再从普通分区排除；改由 compareProjectTaskRows
+      // 把置顶排在分区顶部，项目里也能直接找到置顶会话。
       return (
         task.projectId === selection.projectId &&
         (!selection.hostId || task.hostId === selection.hostId) &&
-        !task.archived &&
-        !task.pinned
+        !task.archived
       );
     })
     .sort((left, right) => compareProjectTaskRows(left, right, selection.kind));

@@ -585,7 +585,8 @@ describe("虚拟项目旧产品体验", () => {
     const project = $(rowSelector);
     expect(await project.$$(taskSelector).length).toBe(5);
     await project.$('[data-task-list-show-more="true"]').click();
-    expect(await project.$$(taskSelector).length).toBe(7);
+    // 2026-12-05 裁决后项目内不再排除置顶：30 个成员全部在列，+5 后为 10。
+    expect(await project.$$(taskSelector).length).toBe(10);
     const pinned = $('[data-testid="project-pinned-tasks"]');
     expect(await pinned.getText()).toMatch(/已置顶|Pinned/);
     expect(await pinned.$$(taskSelector).length).toBe(20);
@@ -608,7 +609,8 @@ describe("虚拟项目旧产品体验", () => {
     });
     await refreshProjectSidebar();
     await project.waitForDisplayed({ timeout: 45_000 });
-    expect(await project.$(taskSelector).getText()).toContain("E2E_BEHAVIOR_00");
+    // 项目内置顶优先：首行是置顶组中更新时间最新的任务 7（旧行为是未置顶最新的任务 0）。
+    expect(await project.$(taskSelector).getText()).toContain("E2E_BEHAVIOR_07");
   });
 
   it("SBV01/02/03/05：搜索、最近更新混排及分页，切换保留导航与折叠", async () => {
@@ -870,11 +872,21 @@ describe("虚拟项目旧产品体验", () => {
     await browser.waitUntil(async () => (await fileTree.getText()).includes("E2E_TASK_FILES.txt"));
     expect((await readNavigation()).task).toBeNull();
     await closeActiveFileTab();
-    // 更新时间倒序下首个置顶任务是 7；取消后仍在所属项目，可能位于第二页。
+    // 更新时间倒序下首个置顶任务是 7；取消置顶后任务回到项目普通层末尾（置顶组之后排第 30 位），
+    // 2026-12-05 裁决后项目内含全部成员，需要逐页展开才能到达。
     expect(await first.getText()).toContain("E2E_BEHAVIOR_07");
     await first.moveTo();
     await first.$('button[aria-label="取消置顶任务"], button[aria-label="Unpin task"]').click();
-    await $(rowSelector).$('[data-task-list-show-more="true"]').click();
+    await browser.waitUntil(
+      async () => {
+        if (await $(rowSelector).$('[data-testid="task-item-e2e-behavior-7"]').isExisting())
+          return true;
+        const more = await $(rowSelector).$('[data-task-list-show-more="true"]');
+        if (await more.isExisting()) await more.click();
+        return false;
+      },
+      { timeout: 20_000, interval: 250 },
+    );
     await $(rowSelector).$('[data-testid="task-item-e2e-behavior-7"]').waitForDisplayed();
     expect(await pinned.getText()).not.toContain("E2E_BEHAVIOR_07");
     await $(`[data-testid="${TID_AUTOMATIONS_OPEN}"]`).click();
