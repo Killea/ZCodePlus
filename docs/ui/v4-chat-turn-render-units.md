@@ -62,6 +62,7 @@ turn actions 逐行消费 `row.actions`。任何带 action 的 assistant row 都
 - `completedInterrupted`、`failed`、`error` 异常终态必须强制展开 history，即使已经存在 interrupted / failed assistant partial；异常上下文不能隐藏在“已工作”折叠内。`completedSuccess` 继续遵循正常完成的默认折叠规则。
 - 冷恢复发现 transcript assistant message 缺少完成时间时，表示应用或 Agent 在 turn 收口前退出；hydration 必须将该 orphan turn 归一化为 `completedInterrupted`，禁止伪造 `completedSuccess` 后触发正常折叠。
 - assistant work history 的状态标签必须区分运行中、正常完成和中断：运行中仅底部显示 Orbit、“工作中”及持续计时，顶部不显示标签；正常结束顶部显示“已工作 N 秒”，`completedInterrupted` 的末段只显示“已停止”/`Stopped`，不得附带耗时。guide turn 优先消费 `turnHeader.workSegments` 的权威分段时间；无分段事实的普通/旧 snapshot 才回退到 turn 级 `activeMs`、`endedAt - startedAt` 或运行时 UI 时钟。
+- 每个执行 Agent 工作的 product turn 进入 `completedSuccess` / `completedInterrupted` / `failed` 终态后，在该轮全部结果内容之后显示一行终态摘要：总用时使用 wall-clock `turnHeader.endedAt - turnHeader.startedAt`（包含权限、问答等等待，和顶部按 `activeMs` 展示的“已工作”工时不是同一口径），停止时间使用 `turnHeader.endedAt` 并按当前 locale 复用消息时间格式。`controlOnly`、running、timelineOnly 维护轮或缺少有效起止时间的旧快照不显示；摘要是只读展示投影，不写回 conversation snapshot，也不改变 desktop continuous / web remote replayable 的恢复语义。
 - `turnHeader.executionKind` 是是否存在 Agent 工作生命周期的权威事实。`controlOnly` 轮只承载可见控制输入，不产生 work status；字段缺失的旧 snapshot 只在有真实 work row、running 或正工时时兼容派生。
 - `lightBoundary`（例如 model change）先从 assistant work rows 分离，再计算 work status；边界行本身不能把 control-only query 推成“工作中/已工作”。
 

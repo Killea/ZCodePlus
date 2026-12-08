@@ -6163,6 +6163,7 @@ const zhCN: Record<string, string> = {
   "chat.history.workingFor": "工作中 {duration}",
   "chat.history.workedFor": "已工作 {duration}",
   "chat.history.worked": "已处理",
+  "chat.history.turnTerminalSummary": "总用时 {duration} · 停止时间 {time}",
   "chat.topicPreparation.preparing": "正在准备材料",
   "chat.topicPreparation.waitingStop": "等待当前执行停止",
   "chat.topicPreparation.failed": "材料准备失败",

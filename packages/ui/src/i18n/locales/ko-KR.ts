@@ -6075,6 +6075,7 @@ const koKR: Record<string, string> = {
   "chat.history.workingFor": "{duration} 동안 작업 중",
   "chat.history.workedFor": "{duration} 동안 작업함",
   "chat.history.worked": "작업함",
+  "chat.history.turnTerminalSummary": "총 소요 시간 {duration} · 중지 시간 {time}",
   "chat.topicPreparation.preparing": "자료 준비 중",
   "chat.topicPreparation.waitingStop": "현재 실행이 중지되기를 기다리는 중",
   "chat.topicPreparation.failed": "자료 준비 실패",

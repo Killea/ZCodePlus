@@ -86,7 +86,10 @@ import {
 } from "@/v4/conversationTurnRenderUnits.js";
 import type { AssistantWorkRow, ConversationTurnFlowItem } from "@/v4/conversationTurnFlowItems.js";
 import type { ConversationTurnWorkSegment } from "@/v4/conversationTurnWorkSegments.js";
-import { formatConversationWorkDuration } from "@/v4/conversationWorkDuration.js";
+import {
+  formatConversationTurnTerminalSummary,
+  formatConversationWorkDuration,
+} from "@/v4/conversationWorkDuration.js";
 import { normalizeConversationShareMarkdown } from "@/v4/conversationShareMarkdown.js";
 import {
   DEFAULT_CODE_PREVIEW_SETTINGS,
@@ -987,6 +990,27 @@ function ReadonlyHistoryStatus({
   );
 }
 
+function ReadonlyTurnTerminalSummary({
+  unit,
+  locale,
+}: {
+  unit: ConversationTurnRenderUnit;
+  locale: Locale;
+}) {
+  const { intl } = useZCodeIntl();
+  if (unit.timelineOnly) return null;
+  const label = formatConversationTurnTerminalSummary(unit.header, intl, locale);
+  if (!label) return null;
+  return (
+    <div
+      data-conversation-turn-terminal-summary="true"
+      className="flex justify-end text-ui-sm text-foreground-subtlest"
+    >
+      <span className="select-none text-right">{label}</span>
+    </div>
+  );
+}
+
 function ReadonlySegment({
   segment,
   turnRunning,
@@ -1180,6 +1204,7 @@ function ReadonlyTurn({
               onOpenExternalUrl={onOpenExternalUrl}
             />
           ) : null}
+          <ReadonlyTurnTerminalSummary unit={unit} locale={locale} />
           {unit.assistantTailRows.length > 0 ? (
             <ReadonlyAssistantWorkItems
               rows={unit.assistantTailRows}

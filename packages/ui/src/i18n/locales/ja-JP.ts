@@ -6221,6 +6221,7 @@ const jaJP: Record<string, string> = {
   "chat.history.workingFor": "{duration} 作業中",
   "chat.history.workedFor": "{duration}間作業しました",
   "chat.history.worked": "作業完了",
+  "chat.history.turnTerminalSummary": "合計時間 {duration} · 停止時刻 {time}",
   "chat.topicPreparation.preparing": "資料を準備中",
   "chat.topicPreparation.waitingStop": "現在の実行が停止するのを待っています",
   "chat.topicPreparation.failed": "資料の準備に失敗しました",

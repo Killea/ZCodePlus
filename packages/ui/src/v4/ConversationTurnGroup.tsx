@@ -108,7 +108,10 @@ import type {
   ConversationTurnRenderUnit,
   ConversationTurnWorkSegment,
 } from "@/v4/conversationTurnRenderUnits.js";
-import { formatConversationWorkDuration } from "@/v4/conversationWorkDuration.js";
+import {
+  formatConversationTurnTerminalSummary,
+  formatConversationWorkDuration,
+} from "@/v4/conversationWorkDuration.js";
 import { ConversationTurnRow, resolveAssistantCopyText } from "@/v4/ConversationTurnRow.js";
 import { ConversationHookDetailsAction } from "@/v4/ConversationHookDetailsAction.js";
 import { toolCallRowToLegacyNode } from "@/v4/toolCallRowAdapter.js";
@@ -632,6 +635,21 @@ function AssistantHistoryStatus({
           </span>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function TurnTerminalSummary({ unit }: { unit: ConversationTurnRenderUnit }) {
+  const { intl, locale } = useZCodeIntl();
+  if (unit.timelineOnly) return null;
+  const label = formatConversationTurnTerminalSummary(unit.header, intl, locale);
+  if (!label) return null;
+  return (
+    <div
+      data-conversation-turn-terminal-summary="true"
+      className="flex justify-end text-ui-sm text-foreground-subtlest"
+    >
+      <span className="select-none text-right">{label}</span>
     </div>
   );
 }
@@ -1650,6 +1668,7 @@ function ConversationTurnGroupImpl({
                 onOpenChange={setHighspeedShareDialogOpen}
               />
             ) : null}
+            <TurnTerminalSummary unit={unit} />
             {unit.assistantTailRows.length > 0 ? (
               // turnTailBoundary 之前虽然从工作历史中拆出，却仍在 flow 内渲染，
               // 使 CronCreate、文件 summary 与操作栏看起来落在 fork 分割线之后。boundary
@@ -1662,18 +1681,21 @@ function ConversationTurnGroupImpl({
             ) : null}
           </div>
         ) : (
-          <ConversationTurnFlow
-            unit={unit}
-            apiRetry={apiRetry}
-            context={assistantRowContext}
-            onEdit={onEdit}
-            editWorkspaceRewindAvailability={editWorkspaceRewindAvailability}
-            assistantCopyText={assistantCopyText}
-            assistantCodeCommentCards={assistantCodeCommentCards}
-            assistantCodeCommentProjectionEnabled={assistantCodeCommentProjectionEnabled}
-            highspeed={isHighspeed}
-            highspeedMeta={highspeedMeta}
-          />
+          <>
+            <ConversationTurnFlow
+              unit={unit}
+              apiRetry={apiRetry}
+              context={assistantRowContext}
+              onEdit={onEdit}
+              editWorkspaceRewindAvailability={editWorkspaceRewindAvailability}
+              assistantCopyText={assistantCopyText}
+              assistantCodeCommentCards={assistantCodeCommentCards}
+              assistantCodeCommentProjectionEnabled={assistantCodeCommentProjectionEnabled}
+              highspeed={isHighspeed}
+              highspeedMeta={highspeedMeta}
+            />
+            <TurnTerminalSummary unit={unit} />
+          </>
         )}
         {unit.topicPreparations?.length ? (
           <BotTopicPreparation items={unit.topicPreparations} />

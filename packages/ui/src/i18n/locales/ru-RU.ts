@@ -6198,6 +6198,7 @@ const ruRU: Record<string, string> = {
   "chat.history.workingFor": "Работаю: {duration}",
   "chat.history.workedFor": "Время работы: {duration}",
   "chat.history.worked": "Работа завершена",
+  "chat.history.turnTerminalSummary": "Общее время {duration} · Время остановки {time}",
   "chat.topicPreparation.preparing": "Подготовка материалов",
   "chat.topicPreparation.waitingStop": "Ожидание остановки текущего запуска",
   "chat.topicPreparation.failed": "Не удалось подготовить материалы",

@@ -6608,6 +6608,7 @@ const enUS: Record<string, string> = {
   "chat.history.workingFor": "Working for {duration}",
   "chat.history.workedFor": "Worked for {duration}",
   "chat.history.worked": "Worked",
+  "chat.history.turnTerminalSummary": "Total time {duration} · Stopped at {time}",
   "chat.topicPreparation.preparing": "Preparing materials",
   "chat.topicPreparation.waitingStop": "Waiting for the current run to stop",
   "chat.topicPreparation.failed": "Material preparation failed",

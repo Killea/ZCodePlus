@@ -69,6 +69,7 @@ async function snapshot(column) {
         .map((node) => node.textContent.replace(/\s+/g, " ").trim());
     return {
       historyStatus: texts(".group\\/history-message"),
+      terminalSummaries: texts("[data-conversation-turn-terminal-summary]"),
       groups: texts("[data-summary-group-statistics]"),
       tools: texts(".tool-summary-content"),
       emptyHistory: [...element.querySelectorAll('[data-history-open="true"]:not(button)')].filter(
@@ -114,6 +115,11 @@ for (const theme of ["light", "dark"])
         });
         const expanded = [await snapshot(desktop), await snapshot(share)];
         console.log(JSON.stringify({ collapsed, expanded }));
+        assert.equal(collapsed[0].terminalSummaries.length, 5);
+        assert.match(
+          collapsed[0].terminalSummaries[0],
+          locale === "zh-CN" ? /^总用时 .+ · 停止时间 .+$/ : /^Total time .+ · Stopped at .+$/,
+        );
         assert.deepEqual(collapsed[1], collapsed[0]);
         assert.deepEqual(expanded[1], expanded[0]);
         assert.deepEqual(errors, []);
