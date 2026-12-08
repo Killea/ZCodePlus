@@ -25,14 +25,14 @@ describe("Usage Stats App Usage E2E", () => {
     await assertBodyIncludesAny(["Token Activity", "Token 活动"]);
     await assertBodyIncludesAny(["Daily Token Trend", "每日 Token 趋势图"]);
     await assertBodyIncludesAny(["Model Usage", "模型用量"]);
-    // tokenNumberFormat 按 locale compact：英文为 9.5K，中文在 1 万以下保留 9510。
-    await assertBodyIncludesAny(["9.5K", "9,510", "9510"]);
+    // 使用统计的 token 数值在所有 locale 下统一英文 compact 单位。
+    await assertBodyIncludesAny(["9.5K"]);
 
     await clickButtonByText(["Last 7 days", "近 7 日"]);
     await assertPressedButton(["Last 7 days", "近 7 日"]);
     await assertBodyIncludes(["e2e-model-alpha", "e2e-model-beta"]);
     // 7d 使用精确时间戳边界，恰好第 7 天的 fixture 会落在窗口外。
-    await assertBodyIncludesAny(["2.4K", "2,406", "2406"]);
+    await assertBodyIncludesAny(["2.4K"]);
 
     await clickButtonByText(["Weekly", "每周"]);
     await assertPressedButton(["Weekly", "每周"]);
@@ -42,7 +42,7 @@ describe("Usage Stats App Usage E2E", () => {
     await clickButtonByText(["Last 30 days", "近 30 日"]);
     await assertPressedButton(["Last 30 days", "近 30 日"]);
     await assertBodyIncludes(["e2e-model-gamma"]);
-    await assertBodyIncludesAny(["4.5K", "4,510", "4510"]);
+    await assertBodyIncludesAny(["4.5K"]);
   });
 
   it("US-AU-01: usage facts 清空后显示确定空态", async function () {

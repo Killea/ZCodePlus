@@ -33,8 +33,6 @@ Coding Plan:                         [ today / 7d / 30d ]
 
 ```text
 [ 累计 Token 数 ] [ 峰值 Token 数 ] [ 最长聊天时长 ] [ 当前连续天数 ] [ 最长连续天数 ]
-
-中文摘要指标中的紧凑 Token 数值需在数字与单位之间保留一个空格（例如 `3.7 亿`），与时长、天数指标的单位间距保持一致；其他强调紧凑展示的 Token 场景不受此规则影响。
   // 固定读取当前 usage DB 保留范围内的全量数据，不受下方时间范围切换影响。
 
 [ Token Activity / Calendar Grid ]                  [ Daily / Weekly / Cumulative ]
@@ -49,6 +47,7 @@ Coding Plan:                         [ today / 7d / 30d ]
   donut chart                                model name + tokens + percent
 ```
 
+- 摘要指标中的紧凑 Token 数值自 2026-12-08 起在所有 locale 下统一使用英文 compact 单位（例如 `370M` / `1.2B`），不再本地化为万/亿，也不插入中文单位间距；时长、天数、普通计数和 credits 仍按各自既有 locale 规则展示。整个使用统计页的 Token 统计（App Usage 摘要、Token Activity、每日趋势、模型用量，以及 Coding Plan 的 token 图表）共用这一口径。
 - 趋势图的绘图区左右各保留 24px 安全区，确保首尾日期刻度在桌面端和手机 Web 端都完整显示，不被 SVG 边界裁切；下方时间范围 tabs 使用 pill 样式，尺寸对齐 task tabs。
 - 全量概览行位于时间范围控件上方，使用 `range=all` 的 App Usage snapshot；它只展示聚合指标，不改变下方 7d/30d 的图表窗口。
 - 全量概览行不使用外框，容器使用 `rounded-xl`；桌面横排时用独立 `w-px h-7` 竖线分隔指标，不使用 border 类分割。
