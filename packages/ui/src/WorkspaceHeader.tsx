@@ -1,3 +1,4 @@
+import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import type {
   ZCodeProvider,
   ZCodeTaskMeta,
@@ -84,6 +85,7 @@ export function WorkspaceHeader({
   isSidePaneOpen,
   isFilesPaneOpen,
   onRefreshGit,
+  onOpenCodeViewer,
   onToggleTerminal,
   onToggleFiles,
   onToggleSidePane,
@@ -135,6 +137,7 @@ export function WorkspaceHeader({
   isSidePaneOpen: boolean;
   isFilesPaneOpen: boolean;
   onRefreshGit: () => void;
+  onOpenCodeViewer?: (source: CodeViewerSource) => void;
   onToggleTerminal: () => void;
   onToggleBrowser: () => void;
   onToggleFiles: () => void;
@@ -231,6 +234,7 @@ export function WorkspaceHeader({
             reloadSessionDisabled={reloadSessionDisabled}
             reloadSessionPending={reloadSessionPending}
             onRefreshGit={onRefreshGit}
+            onOpenCodeViewer={onOpenCodeViewer}
           />
         ) : (
           <div className="min-w-0 flex-1" aria-hidden="true" />

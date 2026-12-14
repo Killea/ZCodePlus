@@ -120,7 +120,7 @@ Default light and dark CSS variables still exist as fallback foundations, but ne
 
 ### Border colors
 
-- **Desktop Resize Handle**: `--color-resize-handle` uses sky-500 in light themes and sky-400 in dark themes. Use only for desktop workspace resize indicators; retain the existing geometry and interaction states.
+- **Desktop Resize Handle**: `--color-resize-handle` uses sky-500 in light themes and sky-400 in dark themes. Use for desktop workspace resize indicators and the running conversation back-to-bottom sweep; retain the existing geometry and interaction states.
 
 - **Voice Input Recording**: `--color-voice-input-surface` (sky-100 `#e0f2fe` in light themes, sky-950 `#082f49` in dark themes) and `--color-voice-input-wave` (sky-600 `#0284c7` light, sky-300 `#7dd3fc` dark). The tokens hold these hex values directly, because Tailwind 4's oklch sky palette renders slightly different colors. Use only for the composer voice input recording pill: the surface fills the pill, the wave colors the level bars and the stop square.
 
@@ -249,7 +249,7 @@ currently mapped to `--color-tag`.
 - Never replace semantic tokens with ad hoc values like `text-white/60`, `border-white/10`, or arbitrary neutral alpha fills.
 
 - `DesktopWindowFrame` uses `bg-background-alt` on macOS desktop. Windows, Linux, and Web keep `bg-background-win-alt`; child surface colors remain independent.
-- The desktop window shell and workspace panels are square (`0px` radius) on all platforms; the `4px` outer inset is unchanged. On macOS the native window rounding lives outside the inset and needs no inner counterpart.
+- The desktop window shell and workspace panels are square (`0px` radius) on all platforms; the `4px` outer inset is unchanged. On macOS the native window rounding lives outside the inset and needs no inner counterpart. Do not keep a permanent clip path on the Linux shell: even an inset clip path creates a stacking context and can let body-portalled overlays cover the composer.
 
 ### Lucide 前景透明度
 

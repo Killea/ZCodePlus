@@ -17,6 +17,8 @@ export const PROVIDER_CONNECTION_API_FORMATS: readonly ProviderApiType[] = [
   "anthropic-messages",
   "openai-chat-completions",
   "openai-responses",
+  "google-interactions",
+  "google-generative-ai",
 ];
 
 const PROVIDER_CONNECTION_API_FORMAT_PATHS: Record<ProviderApiType, string> = {
@@ -25,6 +27,8 @@ const PROVIDER_CONNECTION_API_FORMAT_PATHS: Record<ProviderApiType, string> = {
   "openai-responses": "/responses",
   // devin-acp 是本地 ACP 进程而非 HTTP endpoint，无 request path。
   "devin-acp": "",
+  "google-interactions": "/interactions",
+  "google-generative-ai": "/models/{model}:streamGenerateContent",
 };
 
 const PROVIDER_CONNECTION_API_FORMAT_TITLE_IDS: Record<ProviderApiType, string> = {
@@ -32,6 +36,8 @@ const PROVIDER_CONNECTION_API_FORMAT_TITLE_IDS: Record<ProviderApiType, string> 
   "openai-chat-completions": "settings.modelProvider.apiFormat.title.chatCompletions",
   "openai-responses": "settings.modelProvider.apiFormat.title.responses",
   "devin-acp": "settings.modelProvider.devin.apiFormatTitle",
+  "google-interactions": "settings.modelProvider.apiFormat.title.googleInteractions",
+  "google-generative-ai": "settings.modelProvider.apiFormat.title.googleGenerateContent",
 };
 
 export function resolveProviderConnectionApiFormatOptions(): ProviderApiType[] {

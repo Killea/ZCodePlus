@@ -7,6 +7,9 @@ export const providerApiTypeDataSchema = z.enum([
   "openai-responses",
   // 本地 Devin CLI Agent（ACP 子进程），非 HTTP API；baseUrl 仅作哨兵值。
   "devin-acp",
+  // 2026-12-01 新增 Google 原生协议，见 apps/zcode-cli/docs/design/v2/model/google-gemini-protocols.md
+  "google-interactions",
+  "google-generative-ai",
 ]);
 export const providerGroupDataSchema = z.enum([
   "standard-personal",

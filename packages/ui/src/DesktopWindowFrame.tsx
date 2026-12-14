@@ -34,8 +34,8 @@ export const DesktopWindowFrame = memo(function DesktopWindowFrameComponent({
         // 远控页底部输入框容易被挤到可视区外。动态视口高度能跟随浏览器 chrome 收放，桌面端视觉不变。
         "flex h-dvh flex-col overflow-hidden border-border text-foreground",
         // 界面直角化（DESIGN.md「Radius」）：窗口外壳与内层面板统一 0px，
-        // 不再需要 clip-path 同步圆角裁切。
-        isLinuxDesktop && "rounded-none [clip-path:inset(0)]",
+        // 不需要 clip-path 同步圆角裁切；永久 clip-path 会形成层叠上下文，可能让 body 下弹层盖住 composer。
+        isLinuxDesktop && "rounded-none",
         // Web/Windows/Linux 都没有 macOS vibrancy 作为透明底层兜底，
         // 如果继续走半透明 alt 背景，会和浏览器或系统窗口底色混出异常灰块。
         usesOpaqueRootSurface ? "bg-background-win-alt" : "bg-background-alt",

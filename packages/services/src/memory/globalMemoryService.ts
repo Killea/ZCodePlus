@@ -1,4 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   GLOBAL_MEMORY_CHARACTER_LIMIT,
@@ -16,11 +17,11 @@ import {
 } from "./globalMemoryDirectory.js";
 import { createCredentialCipherProvider } from "#src/credential/providers/credentialCipherProvider.js";
 import { atomicWriteText } from "#src/fs/atomicFileUtils.js";
-import { getZCodeDataRootDir } from "#src/paths.js";
 
 /** 全局（跨工作区）记忆目录：~/.zcode/cli/memories/global/ */
 function getGlobalMemoryDir(): string {
-  return join(getZCodeDataRootDir(), "cli", "memories", "global");
+  // 桌面数据位置不迁移 CLI 记忆；必须与 CLI 展开默认 storage.dir 中的 ~ 一致。
+  return join(homedir(), ".zcode", "cli", "memories", "global");
 }
 
 /** 全局（跨工作区）记忆单文件：~/.zcode/cli/memories/global/MEMORY.md */

@@ -1,6 +1,6 @@
 import { genUiModelContextSchema, type GenUiModelContext } from "@zcode/shared/gen-ui";
 import { attachGenUiContext, normalizeGenUiInput } from "./message-history.js";
-import { ModelCallWrapperSchema, ToolSearchDeliverySchema } from "@zcode/contracts";
+import { ToolSearchDeliverySchema } from "@zcode/contracts";
 import {
   hydrateToolSearchContent,
   hydrateToolSearchAnnouncement,
@@ -26,6 +26,7 @@ import {
   hasOrderedAssistantBlocks,
   isBrowserTurnScreenshotPart,
   modelMessageContentToText,
+  providerReplayFromPartMetadata,
   selectActiveConversationBranch,
 } from "@zcode/contracts";
 import type {
@@ -34,8 +35,9 @@ import type {
   MessagePart,
   MessageWithParts,
   ModelMessageContentBlock,
-  ModelReasoningContentBlock,
+  ModelTextContentBlock,
   MessageId,
+  TextPart,
   ToolArtifactStorePort,
   ToolPart,
 } from "@zcode/contracts";
@@ -74,6 +76,14 @@ import {
 import { compactActiveSessionMessages, isActiveCompactionBoundaryPart } from "./compact-session.js";
 import { filePartToContentBlock, projectPersistedToolMediaContent } from "./file-part-hydration.js";
 import { selectToolPartsForHistory } from "./tool-part-order.js";
+import {
+  assistantReasoningFromParts,
+  assistantTextFromParts,
+  historyToolNameFromPart,
+  isToolPart,
+  modelCallWrapperFromPart,
+  splitProviderToolRoundParts,
+} from "./session-history-assistant-parts.js";
 
 const INTERRUPTED_TOOL_RESULT = "[Tool execution was interrupted before resume]";
 
@@ -459,11 +469,14 @@ async function addToolResultsFromParts(
 }
 
 function toolCallInputFromPart(part: ToolPart): ToolCallInput {
+  // 冷恢复与 live 一致：Gemini 签名从 tool part metadata 还原（google-gemini-protocols.md §4.3）。
+  const providerReplay = providerReplayFromPartMetadata(part.metadata);
   return {
     id: part.callID,
     input: part.state.input,
     modelCallWrapper: modelCallWrapperFromPart(part),
     name: historyToolNameFromPart(part),
+    ...(providerReplay ? { providerReplay } : {}),
   };
 }
 
@@ -495,11 +508,21 @@ function orderedContentBlocksFromParts(parts: MessagePart[]): AssistantHistoryBl
     } else if (part.type === "text" && !part.ignored) {
       blocks.push({
         kind: "content",
-        block: { type: "text", text: part.text, blockIndex: part.blockIndex },
+        block: textBlockFromPart(part),
       });
     }
   }
   return blocks;
+}
+
+function textBlockFromPart(part: TextPart): ModelTextContentBlock {
+  const providerReplay = providerReplayFromPartMetadata(part.metadata);
+  return {
+    type: "text",
+    text: part.text,
+    blockIndex: part.blockIndex,
+    ...(providerReplay ? { providerReplay } : {}),
+  };
 }
 
 export function activeSessionMessages(
@@ -832,75 +855,4 @@ function runtimeMessageMetadataFromPartMetadata(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function assistantTextFromParts(parts: MessagePart[]): string {
-  const chunks: string[] = [];
-
-  for (const part of parts) {
-    if (part.type === "text" && !part.ignored) {
-      chunks.push(part.text);
-    }
-  }
-
-  return chunks.join("\n\n");
-}
-
-function assistantReasoningFromParts(parts: MessagePart[]): ModelReasoningContentBlock[] {
-  const blocks: ModelReasoningContentBlock[] = [];
-
-  for (const part of parts) {
-    if (part.type === "reasoning") {
-      blocks.push({
-        type: "reasoning",
-        text: part.text,
-        providerOptions: part.metadata ? { ...part.metadata } : undefined,
-      });
-    }
-  }
-
-  return blocks;
-}
-
-function isToolPart(part: MessagePart): part is ToolPart {
-  return part.type === "tool";
-}
-
-function splitProviderToolRoundParts(parts: MessagePart[]): {
-  rounds: Array<{ parts: MessagePart[]; toolPart: ToolPart }>;
-  remainingParts: MessagePart[];
-} {
-  if (
-    !parts.some((part) => isToolPart(part) && isProviderExecutedToolPartMetadata(part.metadata))
-  ) {
-    return { rounds: [], remainingParts: parts };
-  }
-  const rounds: Array<{ parts: MessagePart[]; toolPart: ToolPart }> = [];
-  const remainingParts: MessagePart[] = [];
-  let pending: MessagePart[] = [];
-  for (const part of parts) {
-    if (isToolPart(part) && isProviderExecutedToolPartMetadata(part.metadata)) {
-      rounds.push({ parts: pending, toolPart: part });
-      pending = [];
-    } else if (part.type === "text" || part.type === "reasoning") {
-      pending.push(part);
-    } else {
-      remainingParts.push(part);
-    }
-  }
-  return { rounds, remainingParts: [...remainingParts, ...pending] };
-}
-
-function modelCallWrapperFromPart(part: ToolPart) {
-  const parsed = ModelCallWrapperSchema.safeParse(part.metadata?.modelCallWrapper);
-  return parsed.success ? parsed.data : undefined;
-}
-
-function historyToolNameFromPart(part: ToolPart): string {
-  const providerToolName = part.metadata?.providerToolName;
-  // 空字符串在 cold hydration 中曾只能依赖 non-empty ToolPart.tool；
-  // 必须按字段存在性恢复原值，不能用 truthy 判断把空名重新覆盖成占位值。
-  return providerToolName !== undefined && typeof providerToolName === "string"
-    ? providerToolName
-    : part.tool;
 }

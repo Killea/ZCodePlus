@@ -21,7 +21,7 @@ last_updated: 2026-11-24
 
 ## 产品规则
 
-1. **存储模型**：目录 `~/.zcode/cli/memories/global/`，一条记忆一个 `.md` 文件。
+1. **存储模型**：目录 `~/.zcode/cli/memories/global/`，一条记忆一个 `.md` 文件。`~` 是 CLI 展开默认 `storage.dir` 使用的 OS home；Desktop 自定义数据目录 / `ZCODE_DATA_BASE_DIR` 不迁移、不重定向全局记忆，否则设置页写入与 Agent 实际读取会分叉。
 2. **存量 `MEMORY.md` 永久映射 id `default`**——零迁移。`default` 是**保留 id**：服务层 `create` 拒绝该 id；扫描时忽略同目录 `default.md`（防止与 `MEMORY.md` 双映射同 id）。删除 `default` 即删除 `MEMORY.md`，允许。
 3. **slug 校验**：`^[a-z0-9][a-z0-9-]{0,39}$`（小写字母数字连字符，1–40 字符）。服务层与 CLI 注入侧各自强制校验——id 来自 wire/文件名，未通过校验的一律不拼路径（防目录穿越）。
 4. **文件结构 = frontmatter + body**：

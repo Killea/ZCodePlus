@@ -474,6 +474,7 @@ export function WorkspaceFileTreeRowView({
             variant="context"
             applications={[...openApps]}
             loading={fileApplications.loading}
+            predictedCount={fileApplications.predictedCount}
             disabled={isDeletedFile}
             onOpenDefault={
               !isDirectory &&

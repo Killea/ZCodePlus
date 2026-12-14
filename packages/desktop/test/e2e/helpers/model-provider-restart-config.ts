@@ -166,5 +166,9 @@ function maxOutputTokensMap(apiFormat: ProviderApiType): string {
       return '{"max_output_tokens":maxOutputTokens}';
     case "devin-acp":
       return "{}";
+    case "google-interactions":
+      return '{"generation_config":{"max_output_tokens":maxOutputTokens}}';
+    case "google-generative-ai":
+      return '{"generationConfig":{"maxOutputTokens":maxOutputTokens}}';
   }
 }

@@ -8,50 +8,30 @@ export type OpenTabLauncherItemId =
   | "selection-side-conversation"
   | "files"
   | "review"
-  | "files"
   | "terminal"
   | "browser"
   | "developer-tools";
 
 export function resolveOpenTabLauncherItemIds({
   developerToolsEnabled,
-  hasReviewTab,
-  canOpenSelectionSideConversation = false,
-  canOpenSites = false,
-  supportsEmbeddedBrowser = true,
+  isOfficeMode,
+  canOpenSites,
+  canOpenSelectionSideConversation,
 }: {
   developerToolsEnabled: boolean;
-  hasReviewTab: boolean;
-  canOpenSelectionSideConversation?: boolean;
-  canOpenSites?: boolean;
-  supportsEmbeddedBrowser?: boolean;
+  isOfficeMode: boolean;
+  canOpenSites: boolean;
+  canOpenSelectionSideConversation: boolean;
 }): OpenTabLauncherItemId[] {
-  const itemIds: OpenTabLauncherItemId[] = ["files"];
-
-  if (supportsEmbeddedBrowser) {
-    itemIds.push("browser");
-  }
-
-  itemIds.push("terminal");
-
-  if (!hasReviewTab) {
-    itemIds.push("review");
-  }
-
-  // Sites 面板是官方插件 zcode-site 的 UI surface，产品要求作为内置入口排在辅助对话前。
-  if (canOpenSites) {
-    itemIds.push("sites");
-  }
-
-  if (canOpenSelectionSideConversation) {
-    itemIds.push("selection-side-conversation");
-  }
-
-  if (developerToolsEnabled) {
-    itemIds.push("developer-tools");
-  }
-
-  return itemIds;
+  // 办公模式隐藏新建文件树、终端和审查入口；不能因固定六项而破坏既有模式约束。
+  const ids: OpenTabLauncherItemId[] = ["files", "browser", "terminal", "review"];
+  // 入口与实际打开能力共用条件，避免草稿、手机或远端出现无法执行的任务级操作。
+  if (canOpenSites) ids.push("sites");
+  if (canOpenSelectionSideConversation) ids.push("selection-side-conversation");
+  if (developerToolsEnabled) ids.push("developer-tools");
+  return ids.filter(
+    (id) => !isOfficeMode || (id !== "terminal" && id !== "review" && id !== "files"),
+  );
 }
 
 export function shouldOfferSelectionSideConversation({
