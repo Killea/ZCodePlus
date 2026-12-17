@@ -892,20 +892,6 @@ export interface SharedContextImportCommitBundle {
   provenance: SessionEntryInfo;
 }
 
-/**
- * 跨机会话导入的单事务载荷。
- *
- * 调用方必须保证 session/message/part/entry 的 ID 与 sessionID 已经完成目标端映射：
- * 本接口只负责原子写入，不做 ID 重映射或 artifact URI 改写。目标端应为每次导入
- * 生成新的 session ID，并保留 message/part ID 的内部引用关系。
- */
-export interface SessionImportCommitBundle {
-  session: CreateSessionInput;
-  messages: MessageWithParts[];
-  entries: SessionEntryInfo[];
-  todos: TodoItem[];
-}
-
 export type SharedContextImportStatus = "pending" | "reserved" | "attached" | "discarded";
 
 export interface SharedContextImportTransition {
@@ -1275,8 +1261,6 @@ export interface SessionStorePort {
   /** 在同一写事务内读取轻量快照、同步规划、批量复制并提交 fork。 */
   commitForkFromSource?(input: ForkFromSourceInput): Promise<SessionInfo>;
   commitSharedContextImportBundle?(bundle: SharedContextImportCommitBundle): Promise<SessionInfo>;
-  /** 跨机会话导入的唯一事务入口；调用方负责 ID 映射和 artifact 处理。 */
-  commitSessionImportBundle?(bundle: SessionImportCommitBundle): Promise<SessionInfo>;
   /** 一组消息的唯一事务入口；未实现时调用方逐条写入。 */
   commitMessageBundle?(bundle: MessageCommitBundle): Promise<void>;
   transitionSharedContextImport?(input: SharedContextImportTransition): Promise<boolean>;

@@ -1425,23 +1425,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     },
     [handleSelectTask, intl, isWebRemoteControlShell, showChatMainView, tabStoreApi],
   );
-  // 局域网导入完成后由 import dialog 发出事件，复用“按 task 打开”的既有导航，
-  // 避免导入流程再维护一份 tab/workbench 状态。
-  useEffect(() => {
-    const handleSessionSharingOpen = (event: Event) => {
-      const detail = (
-        event as CustomEvent<{
-          workspacePath?: string;
-          workspaceIdentity?: string;
-          sessionId?: string;
-        }>
-      ).detail;
-      if (!detail?.workspacePath || !detail.sessionId) return;
-      handleSelectTaskInChat(detail.workspacePath, detail.sessionId, detail.workspaceIdentity);
-    };
-    window.addEventListener("zcode:session-sharing-open", handleSessionSharingOpen);
-    return () => window.removeEventListener("zcode:session-sharing-open", handleSessionSharingOpen);
-  }, [handleSelectTaskInChat]);
   // 中枢直接启动 accepted 后切到新会话（run 卡已在顶部）：复用运行历史那条导航，
   // target 恒带工作流所属项目坐标（不变式 7），remoteSessionId 决定连接 endpoint。
   // 「已保存」芯片的落点：交给 App 切主视图并设深链（与「自动化」入口同一条导航历史）。

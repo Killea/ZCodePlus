@@ -231,7 +231,6 @@ import { ConversationFileRewindDialog } from "@/v4/ConversationFileRewindDialog.
 import { useConversationPanePresentation } from "@/side-pane-full-view/index.js";
 import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
-import { SessionSharingPanel } from "@/session-sharing/SessionSharingPanel.js";
 import { ConversationHeader, type PaneWorkspaceBadge } from "@/v4/ConversationHeader.js";
 import { ConversationQueuePanel } from "@/v4/ConversationQueuePanel.js";
 import { projectPendingGuideQueue } from "@/v4/pendingGuideProjection.js";
@@ -6912,13 +6911,6 @@ export function SessionPane({
           remoteSessionId={remoteSessionId ?? undefined}
           isWebRemoteControl={compactForRemoteControl}
           isDesktop={isDesktop}
-        />
-      ) : null}
-      {isDraft && isDesktop && !compactForRemoteControl && !remoteSessionId ? (
-        <SessionSharingPanel
-          className="mt-3"
-          workspacePath={workspacePath}
-          {...(workspaceIdentity ? { workspaceIdentity } : {})}
         />
       ) : null}
     </>
