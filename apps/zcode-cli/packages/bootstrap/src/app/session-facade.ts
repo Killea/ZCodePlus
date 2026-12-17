@@ -64,6 +64,7 @@ type SessionFacade = Pick<
   | "replaceMcpAppProvidedTools"
   | "connectMcpServer"
   | "disconnectMcpServer"
+  | "reloadMcpServers"
   | "generateWorkspaceText"
   | "sampleModel"
   | "testModelConnectivity"
@@ -142,6 +143,8 @@ interface CreateSessionFacadeDeps {
   prepareResume(traceContext?: TraceContext): Promise<void>;
   projectID: ProjectId;
   providerRegistry: ProviderRegistryModelSource;
+  /** `/mcp reload` 底层：立即重读 MCP 配置源；缺席（无配置源、测试装配）时命令仍返回状态投影。 */
+  reloadMcpConfiguration?: () => Promise<void>;
   resolveUiLocale(locale: UiLocale): SupportedLocale;
   runtime: AgentRuntime;
   sessionId: SessionId;
@@ -388,6 +391,16 @@ export function createSessionFacade(deps: CreateSessionFacadeDeps): SessionFacad
         deps.getConfiguredMcpServers(),
         deps.untrustedProjectMcpServers,
       ),
+    reloadMcpServers: async () => {
+      // 手动重载：先强制重读配置源；变化经订阅回调进入 reconcile，工具目录在下一轮收敛
+      // （docs/design/v2/commands.md「TUI `/mcp reload`」）。信任门不变，reload 不隐式信任 project server。
+      await deps.reloadMcpConfiguration?.();
+      return listMcpServerStatuses(
+        deps.mcpPort,
+        deps.getConfiguredMcpServers(),
+        deps.untrustedProjectMcpServers,
+      );
+    },
     connectMcpServer: async (name) => {
       const config = deps.getConfiguredMcpServers()[name];
       if (!config) {

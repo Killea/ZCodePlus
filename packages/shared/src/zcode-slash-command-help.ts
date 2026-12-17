@@ -102,10 +102,11 @@ export const BUILTIN_ZCODE_SLASH_COMMAND_HELP_ENTRIES: readonly BuiltinZCodeSlas
     details: [
       "Lists MCP server status by default.",
       "Use connect or disconnect with a configured server name to manage the session connection.",
+      "Use reload to re-read every MCP configuration source immediately; updated tools apply from the next message.",
     ],
     name: "mcp",
     summary: "Show or manage configured MCP servers.",
-    usage: "/mcp [list|status|connect <server>|disconnect <server>]",
+    usage: "/mcp [list|status|connect <server>|disconnect <server>|reload]",
   },
   {
     aliases: ["plugin"],

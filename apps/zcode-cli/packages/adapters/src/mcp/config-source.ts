@@ -141,6 +141,12 @@ function createConfigView(
         listeners.delete(listener);
       };
     },
+    // 手动重载入口（/mcp reload）：立即重读全部来源并采纳，不等文件事件去抖；
+    // view 按内容哈希去重，未变时不通知，会话侧无感。registry 复用条目时同样走 flush。
+    flush() {
+      if (closed) return Promise.resolve();
+      return entry.flush();
+    },
     close() {
       // 一次 app 关闭会多次走 beginShutdown；只释放一次引用。
       if (closed) return;

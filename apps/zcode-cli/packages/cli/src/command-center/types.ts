@@ -220,6 +220,7 @@ export type CommandCenterApp = {
   listCheckpoints?(options?: { limit?: number }): Promise<CommandCenterCheckpoint[]>;
   connectMcpServer?(name: string): Promise<CommandCenterMcpStatus>;
   disconnectMcpServer?(name: string): Promise<CommandCenterMcpStatus | undefined>;
+  reloadMcpServers?(): Promise<Record<string, CommandCenterMcpStatus>>;
   expertWorkflowStatus?(options?: {
     abortSignal?: AbortSignal;
     runId?: string;

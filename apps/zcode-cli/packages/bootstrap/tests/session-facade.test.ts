@@ -467,3 +467,42 @@ it("lists and connects the current MCP configuration instead of the initial map"
   await facade.connectMcpServer("next");
   expect(connectServer).toHaveBeenCalledWith("next", configured.next, expect.anything());
 });
+
+it("reloads MCP configuration by flushing the source before projecting statuses", async () => {
+  let configured: Record<string, { type: string; command: string }> = {
+    local: { type: "stdio", command: "local" },
+  };
+  // flush 模拟配置源重读：新 server 落盘后出现在下一次快照里。
+  const reloadMcpConfiguration = vi.fn(async () => {
+    configured = { ...configured, newcomer: { type: "stdio", command: "newcomer" } };
+  });
+  const facade = createSessionFacade({
+    configResult: { config: DefaultRuntimeConfig },
+    runtime: {},
+    getConfiguredMcpServers: () => configured,
+    mcpPort: { status: async () => ({}) },
+    reloadMcpConfiguration,
+    traceContext: { traceId: "mcp-reload" },
+    workingDirectory: "/workspace",
+  } as never);
+  const statuses = await facade.reloadMcpServers();
+  expect(reloadMcpConfiguration).toHaveBeenCalledOnce();
+  expect(Object.keys(statuses).sort()).toEqual(["local", "newcomer"]);
+  expect(statuses.local).toMatchObject({
+    status: "disconnected",
+    transport: "stdio",
+    toolCount: 0,
+  });
+});
+
+it("still projects MCP statuses when the configuration source is absent", async () => {
+  const facade = createSessionFacade({
+    configResult: { config: DefaultRuntimeConfig },
+    runtime: {},
+    getConfiguredMcpServers: () => ({ pending: { type: "stdio", command: "pending" } }),
+    traceContext: { traceId: "mcp-reload-noop" },
+    workingDirectory: "/workspace",
+  } as never);
+  // flush 依赖缺席（features.mcp 关闭或测试装配）：命令降级为纯状态投影，不抛错。
+  expect(Object.keys(await facade.reloadMcpServers())).toEqual(["pending"]);
+});

@@ -192,6 +192,21 @@ Headless `--target` 测试覆盖：
 - CLI TUI wiring 在 `/new` 后把后续 prompt 发送到新创建的 active app。
 - TUI transcript 合并在 session reset 且没有 `restoredMessages` 时清空旧消息，避免新 session 继续占用旧会话显示空间。
 
+## TUI `/mcp reload`
+
+`/mcp reload` 是本地 command-center 命令，不发送模型请求。它立即重读并采纳全部 MCP 配置来源（user config、project config、插件安装记录与回退文件），是配置源文件 watcher 的手动强制刷新入口：watcher 错过事件、处于去抖窗口或用户需要确定性“立即生效”时使用。配置的唯一所有者仍是 app 级动态配置源（见 [`mcp.md`](./mcp.md)「Configuration loading is dynamic」）；command center 只负责调用与展示，TUI 不直接读配置文件、不保存业务状态。
+
+- app 级入口是 `reloadMcpServers()`：先 flush 配置源（内容未变时不通知订阅者、不触发重连），再返回当前 server 状态投影（与 `/mcp list` 同源）。
+- 连接收敛与工具目录生效遵循轮次边界：配置变化经订阅回调驱动 reconcile，下一条正常输入按签名比对重注册工具。命令响应不等待全部握手完成，文案明确连接在后台收敛。
+- 信任门不变：user 来源 server 立即重连；workspace（project config）来源 server 仍被信任准入拦截，需要 `/mcp connect <server>` 或既有信任记录。reload 不隐式信任 project server。
+- client 未提供 `reloadMcpServers`（嵌入方、缺席 mcp 的旧 app）时，返回与 connect/disconnect 一致的不可用提示。
+
+测试覆盖：
+
+- adapters 配置源 `flush()` 立即重读采纳文件变化而不等待去抖；内容未变时不通知订阅者。
+- bootstrap facade `reloadMcpServers()` flush 配置源并返回状态投影；flush 依赖缺席时仍返回状态投影。
+- command center 执行 `/mcp reload` 时调用 `reloadMcpServers()` 并返回确认文案与状态列表，不发送模型 prompt；`reloadMcpServers` 缺席时返回不可用提示。
+
 ## Auth Login Setup
 
 `/login`、`/logout` 与进程级 `zcode login` / `zcode logout` 共用 [`auth-login.md`](./auth-login.md) 的 bootstrap service。OAuth、打开浏览器、credential 读写、配置 patch 都放在 adapter/bootstrap 层；core 不读取环境变量、不直接网络请求、不直接写配置文件。

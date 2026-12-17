@@ -7,7 +7,7 @@ Add a minimal Model Context Protocol integration that lets configured MCP server
 - Transports: `stdio`, `http`, and `sse`.
 - Model-facing tool names: `mcp__<server>__<tool>`.
 - Runtime entry: tools are discovered before the first context build in a session.
-- UI entry: `/mcp` shows server status and can connect or disconnect a configured server.
+- UI entry: `/mcp` shows server status and can connect, disconnect, or reload configured servers.
 
 Prompts, resources, OAuth, server tool-list change notifications, and MCP server hosting are out of scope for this first version.
 
@@ -64,6 +64,8 @@ Code's `.mcp.json` wrapper shape and may omit `type` when a `command` is
 present; ZCode infers `stdio` in that case.
 
 `features.mcp` defaults to `true`, but no server is connected unless `mcp.servers` is configured. Individual servers may set `enabled: false`.
+
+Configuration loading is dynamic: the app holds the `mcp.servers` snapshot through a watched config source (user config, project config, plugin install records, and fallback files). File changes are re-read after tail debouncing; a session subscribed to a changed snapshot reconciles connections (removing deleted servers, connecting new ones), and the tool catalog is re-registered by signature comparison on the next normal input. `/mcp reload` is the manual forced-refresh entry for this chain: it re-reads every source immediately and notifies subscribers only when content changed. The project-origin trust gate (`workspace-mcp-trust`) applies to hot reload and `/mcp reload` alike.
 
 MCP client initialize 的 `clientInfo.version` 必须使用和 CLI 相同的 app version 来源，即仓库根 `package.json` 注入的版本值。源码测试或未注入 bundle 的直接运行环境可以回退到 `0.0.0`，但不能读取 `packages/adapters/package.json` 之类的 workspace 子包版本。
 
@@ -273,6 +275,8 @@ MCP servers:
 
 `/mcp disconnect <server>` closes one connected server and removes its current tool registrations from future sessions. Dynamic unregistering from the already-built context is not required in the first version.
 
+`/mcp reload` immediately re-reads every MCP configuration source and adopts a fresh snapshot — the manual counterpart of the watched config source, for cases where the watcher missed an event or the user wants a deterministic "apply now" point. The response carries the same status list as `/mcp list`; connection convergence and tool re-registration happen at turn boundaries. The trust gate is unchanged: workspace-origin servers still require `/mcp connect <server>` (or an existing trust record), and reload never implicitly trusts a project server.
+
 ## TUI Sidebar Projection
 
 The TUI right sidebar shows the same configured MCP server status as `/mcp list`
@@ -289,8 +293,8 @@ through the app-level `listMcpServers()` interface:
   environment values, tokens, or other secrets.
 - Refresh is best-effort and bounded. A refresh failure should not clear the last
   successful server snapshot.
-- `/mcp connect <server>` and `/mcp disconnect <server>` remain the command
-  surface for state changes; the sidebar only reflects the resulting status.
+- `/mcp connect <server>`, `/mcp disconnect <server>`, and `/mcp reload`
+  remain the command surface for state changes; the sidebar only reflects the resulting status.
 
 ## Stdio Runtime Fallback
 

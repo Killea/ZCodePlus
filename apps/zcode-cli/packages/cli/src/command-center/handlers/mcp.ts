@@ -2,7 +2,8 @@ import type { TuiSubmitPromptResult } from "@zcode/tui";
 import type { CommandCenterDeps, CommandCenterMcpStatus } from "../types.js";
 import { splitArgs } from "../utils.js";
 
-const MCP_COMMAND_USAGE = "Usage: /mcp [list|status|connect <server>|disconnect <server>]";
+const MCP_COMMAND_USAGE =
+  "Usage: /mcp [list|status|connect <server>|disconnect <server>|reload]";
 
 export async function handleMcpCommand(
   args: string,
@@ -74,6 +75,32 @@ export async function handleMcpCommand(
         ? `MCP server ${formatMcpStatusLine(serverName, status)}.`
         : `MCP server is not connected: ${serverName}`,
     };
+  }
+
+  if (action === "reload") {
+    if (!app.reloadMcpServers) {
+      return {
+        mode: deps.getMode?.(),
+        response: "MCP connection management is not available in this client.",
+      };
+    }
+    try {
+      const statuses = await app.reloadMcpServers();
+      return {
+        mode: deps.getMode?.(),
+        // 重读立即完成，但连接握手在后台收敛、工具目录按轮次边界重注册；文案说清生效时机。
+        response: [
+          "MCP configuration reloaded; servers reconnect in the background and updated tools apply from the next message.",
+          formatMcpStatusList(statuses),
+        ].join("\n"),
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        mode: deps.getMode?.(),
+        response: `Unable to reload MCP configuration: ${message}`,
+      };
+    }
   }
 
   return {

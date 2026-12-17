@@ -472,6 +472,8 @@ export interface ZCodeApp {
   /** 当前 Session 的 AgentRuntime Skill 发现快照；冷恢复重建 runtime 后重新发现。 */
   getSkillCatalog(): Promise<SkillLoadOutcome>;
   listMcpServers(): Promise<Record<string, McpServerStatus>>;
+  /** 手动重载 MCP 配置：立即重读全部配置源并采纳，返回当前状态投影；命令语义见 commands.md「TUI `/mcp reload`」。 */
+  reloadMcpServers(): Promise<Record<string, McpServerStatus>>;
   connectMcpServer(name: string): Promise<McpServerStatus>;
   /**
    * 插件 UI：UI 发起的资源读取与工具调用，

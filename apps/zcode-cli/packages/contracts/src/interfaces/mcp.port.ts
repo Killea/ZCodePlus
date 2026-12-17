@@ -342,6 +342,11 @@ export interface McpConfigurationSnapshot {
 export interface McpConfigurationSource {
   getSnapshot(): McpConfigurationSnapshot;
   subscribe(listener: () => void): () => void;
+  /**
+   * 手动强制刷新：立即重读全部配置来源并采纳，不等待文件事件去抖（`/mcp reload` 的底层入口）。
+   * 内容未变时不通知订阅者。可选成员：静态/伪造来源可以不实现，调用方按缺席降级。
+   */
+  flush?(): Promise<void>;
   close(): void;
 }
 

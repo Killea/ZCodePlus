@@ -2692,6 +2692,12 @@ test("parses built-in slash commands outside the TUI", () => {
     rawName: "mcp",
     type: "known",
   });
+  assert.deepEqual(parseSlashCommand("/mcp reload"), {
+    args: "reload",
+    name: "mcp",
+    rawName: "mcp",
+    type: "known",
+  });
   assert.deepEqual(parseSlashCommand("/plugins enable ios-simulator"), {
     args: "enable ios-simulator",
     name: "plugins",
@@ -3047,6 +3053,69 @@ test("command center reports MCP status without sending a model prompt", async (
   assert.match(result.response, /local: connected via stdio; 2 tools/);
   assert.match(result.response, /remote: failed via http; 0 tools \(Connection timed out\)/);
   assert.doesNotMatch(result.response, /line two/);
+});
+
+test("command center reloads MCP configuration without sending a model prompt", async () => {
+  let promptSubmitted = false;
+  const submitPrompt = createCommandCenter({
+    getApp: async () =>
+      ({
+        reloadMcpServers: async () => ({
+          local: { status: "connected", toolCount: 2, transport: "stdio", updatedAt: "now" },
+          newcomer: { status: "disconnected", toolCount: 0, transport: "stdio", updatedAt: "now" },
+        }),
+        sessionId: "sess_active",
+        traceId: "trace-active",
+        resume: async () => {
+          throw new Error("resume should not run");
+        },
+        submitPrompt: async () => {
+          promptSubmitted = true;
+          return {
+            response: "prompt",
+          };
+        },
+      }) as never,
+    getMode: () => "build",
+    resumeApp: async () => {
+      throw new Error("resume should not run");
+    },
+  });
+
+  const result = await submitPrompt("/mcp reload", {
+    abortSignal: new AbortController().signal,
+  });
+
+  assert.equal(promptSubmitted, false);
+  assert.match(result.response, /MCP configuration reloaded/);
+  assert.match(result.response, /local: connected via stdio; 2 tools/);
+  assert.match(result.response, /newcomer: disconnected via stdio; 0 tools/);
+});
+
+test("command center reports reload unavailable without the app capability", async () => {
+  const submitPrompt = createCommandCenter({
+    getApp: async () =>
+      ({
+        sessionId: "sess_active",
+        traceId: "trace-active",
+        resume: async () => {
+          throw new Error("resume should not run");
+        },
+        submitPrompt: async () => ({
+          response: "prompt",
+        }),
+      }) as never,
+    getMode: () => "build",
+    resumeApp: async () => {
+      throw new Error("resume should not run");
+    },
+  });
+
+  const result = await submitPrompt("/mcp reload", {
+    abortSignal: new AbortController().signal,
+  });
+
+  assert.match(result.response, /not available in this client/);
 });
 
 test("command center opens a plugin toggle picker", async () => {

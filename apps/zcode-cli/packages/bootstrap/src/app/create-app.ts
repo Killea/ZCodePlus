@@ -1230,6 +1230,10 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       configResult,
       getConfiguredMcpServers: () =>
         mcpConfigurationSource?.getSnapshot().servers ?? configuredMcpServers,
+      reloadMcpConfiguration: async () => {
+        // `/mcp reload`：手动强制重读配置源（清去抖并等待采纳）；features.mcp 关闭或无配置源时 no-op。
+        await mcpConfigurationSource?.flush?.();
+      },
       ...(options.configuredDefaultModelSelection
         ? {
             configuredDefaultModelSelection: options.configuredDefaultModelSelection,
