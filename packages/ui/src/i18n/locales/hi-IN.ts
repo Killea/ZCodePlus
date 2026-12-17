@@ -6762,6 +6762,9 @@ const hiIN: Record<string, string> = {
   "chat.slash.app.plan.description": "प्लान मोड चालू करें",
   "chat.compact.runningBlocked": "मौजूदा टास्क पूरा होने के बाद कॉन्टेक्स्ट कंप्रेस करें।",
   "chat.compact.queued": "कॉन्टेक्स्ट कंप्रेशन कतार में है। अपनी बारी पर शुरू होगा।",
+  "chat.mcpReload.success": "MCP कॉन्फ़िगरेशन रीलोड हो गया; सर्वर पृष्ठभूमि में पुनः जुड़ते हैं और अद्यतन टूल्स अगले संदेश से लागू होंगे।",
+  "chat.mcpReload.failed": "MCP कॉन्फ़िगरेशन रीलोड नहीं हो सका।",
+  "chat.mcpReload.noSession": "कोई सक्रिय सत्र नहीं; नए सत्र स्वतः नवीनतम MCP कॉन्फ़िगरेशन लोड करते हैं।",
   "chat.compact.duplicateBlocked": "कॉन्टेक्स्ट कंप्रेशन पहले से चल रहा है या कतार में है।",
   "chat.modelSwitch.contextWindowGuard.title": "मॉडल बदलने से पहले कॉन्टेक्स्ट कंप्रेस करें",
   "chat.modelSwitch.contextWindowGuard.description":

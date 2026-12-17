@@ -7036,6 +7036,9 @@ const enUS: Record<string, string> = {
   "chat.slash.app.plan.description": "Enable Plan mode",
   "chat.compact.runningBlocked": "Compact context after the current task finishes.",
   "chat.compact.queued": "Compaction queued and will run in order.",
+  "chat.mcpReload.success": "MCP configuration reloaded; servers reconnect in the background and updated tools apply from the next message.",
+  "chat.mcpReload.failed": "Unable to reload MCP configuration.",
+  "chat.mcpReload.noSession": "No active session; new sessions load the latest MCP configuration automatically.",
   "chat.compact.duplicateBlocked": "A compaction is already running or queued.",
   "chat.modelSwitch.contextWindowGuard.title": "Compress context before switching models",
   "chat.modelSwitch.contextWindowGuard.description":

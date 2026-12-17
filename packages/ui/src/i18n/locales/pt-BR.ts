@@ -7042,6 +7042,9 @@ const ptBR: Record<string, string> = {
   "chat.slash.app.plan.description": "Ativar o modo Plano",
   "chat.compact.runningBlocked": "Compacte o contexto após a conclusão da tarefa atual.",
   "chat.compact.queued": "Compactação adicionada à fila e será executada em ordem.",
+  "chat.mcpReload.success": "Configuração de MCP recarregada; os servidores reconectam em segundo plano e as ferramentas atualizadas são aplicadas a partir da próxima mensagem.",
+  "chat.mcpReload.failed": "Falha ao recarregar a configuração de MCP.",
+  "chat.mcpReload.noSession": "Nenhuma sessão ativa; novas sessões carregam a configuração de MCP mais recente automaticamente.",
   "chat.compact.duplicateBlocked": "Já existe uma compactação em execução ou na fila.",
   "chat.modelSwitch.contextWindowGuard.title": "Comprima o contexto antes de trocar de modelo",
   "chat.modelSwitch.contextWindowGuard.description":

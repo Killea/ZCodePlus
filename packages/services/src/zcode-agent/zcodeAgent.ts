@@ -20,6 +20,7 @@ import type {
 import type {
   BackgroundBashOutputResult,
   SessionDebugSnapshot,
+  ZCodeMcpReloadResult,
   ZCodeSessionContentProfile,
 } from "@zcode/shared";
 /* eslint-disable max-lines -- ZCode agent service 接口集中声明 protocol/session/workspace 方法，拆分会增加 service descriptor 迁移成本。 */
@@ -369,6 +370,9 @@ export interface ZCodeAgentCompactParams extends ZCodeAgentSessionTarget {
   instructions?: string;
   expectedRevision?: number;
 }
+
+/** desktop/web 输入框 `/mcp reload`：会话级强制重读 MCP 配置源（与 TUI `/mcp reload` 同语义）。 */
+export interface ZCodeAgentMcpReloadParams extends ZCodeAgentSessionTarget {}
 
 export interface ZCodeAgentGoalParams extends ZCodeAgentSessionTarget {
   inputId?: string;
@@ -936,6 +940,8 @@ export interface IZCodeAgentService {
    */
   sendPrompt(params: ZCodeAgentSendPromptParams): Promise<ZCodeSessionSendResult>;
   compactSession(params: ZCodeAgentCompactParams): Promise<ZCodeSessionCompactResult>;
+  /** desktop/web 输入框 `/mcp reload` 的执行面：强制重读 MCP 配置源并返回状态投影。 */
+  reloadMcpServers(params: ZCodeAgentMcpReloadParams): Promise<ZCodeMcpReloadResult>;
   goalSession(params: ZCodeAgentGoalParams): Promise<ZCodeSessionGoalResult>;
   closeSession(
     params: ZCodeAgentSessionTarget & { expectedPersistence?: "deferred" | "immediate" },

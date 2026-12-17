@@ -6,10 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   zcodeMcpListResultSchema,
   zcodeMcpListParamsSchema,
+  zcodeMcpReloadParamsSchema,
   zcodeProtocolMethods,
   zcodeProtocolSessionMethodContracts,
 } from "@zcode/shared";
-import { listMcpServers } from "../src/zcode-protocol/mcp.js";
+import { listMcpServers, reloadMcpServers } from "../src/zcode-protocol/mcp.js";
 import { createMcpAdapter } from "@zcode/adapters/mcp";
 import type { ZCodeProtocolAgentServerContext } from "../src/zcode-protocol/server-types.js";
 
@@ -17,6 +18,37 @@ describe("mcp protocol contracts", () => {
   it("registers mcp/list", () => {
     expect(zcodeProtocolMethods.mcpList).toBe("mcp/list");
     expect(zcodeProtocolSessionMethodContracts[zcodeProtocolMethods.mcpList]).toBeDefined();
+  });
+
+  it("registers mcp/reload with session-scoped strict params", () => {
+    expect(zcodeProtocolMethods.mcpReload).toBe("mcp/reload");
+    expect(zcodeProtocolSessionMethodContracts[zcodeProtocolMethods.mcpReload]).toBeDefined();
+    expect(zcodeMcpReloadParamsSchema.parse({ sessionId: "sess_1" })).toEqual({
+      sessionId: "sess_1",
+    });
+    expect(() => zcodeMcpReloadParamsSchema.parse({})).toThrow();
+    expect(() => zcodeMcpReloadParamsSchema.parse({ sessionId: "sess_1", extra: 1 })).toThrow();
+  });
+
+  it("projects reload statuses through the session app without internal diagnostics", async () => {
+    const statuses = {
+      fresh: {
+        status: "connected" as const,
+        transport: "stdio" as const,
+        toolCount: 2,
+        updatedAt: "2026-12-17T00:00:00.000Z",
+      },
+    };
+    // 与真实 adapter 一致：内部诊断键存在但值为 undefined，严格 schema 仍会拒绝。
+    (statuses.fresh as Record<string, unknown>).errorCode = undefined;
+    const context = {
+      sessions: new Map([
+        ["sess_1", { app: { reloadMcpServers: async () => statuses } }],
+      ]),
+    } as unknown as ZCodeProtocolAgentServerContext;
+    const result = await reloadMcpServers(context, { sessionId: "sess_1" });
+    expect(result.statuses.fresh).toMatchObject({ status: "connected", toolCount: 2 });
+    expect(result.statuses.fresh).not.toHaveProperty("errorCode");
   });
 
   it("parses an MCP status snapshot", () => {

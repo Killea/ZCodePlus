@@ -221,9 +221,15 @@ export function resolveEffectiveMcpConfiguration(input: {
   builtInServers?: Record<string, McpServerConfig>;
   computerUse?: boolean;
 }): { configuredServers: Record<string, McpServerConfig>; mcp: McpConfigurationSnapshot } {
+  // 空 explicit 覆盖等同未提供（desktop `/mcp reload` 清空后回到文件解析），与
+  // config-loader 的同一规则保持一致；非空时用户覆盖插件、宿主身份最后合并。
+  const explicitServers =
+    input.explicit?.servers && Object.keys(input.explicit.servers).length > 0
+      ? input.explicit.servers
+      : undefined;
   const configured = {
     ...input.pluginServers,
-    ...(input.explicit?.servers ?? input.servers),
+    ...(explicitServers ?? input.servers),
     ...input.builtInServers,
   };
   const trusted = resolveTrustedOfficialCuaServerNames(configured, input.pluginServers ?? {});

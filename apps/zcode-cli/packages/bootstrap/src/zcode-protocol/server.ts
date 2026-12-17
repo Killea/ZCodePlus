@@ -110,7 +110,7 @@ import {
   updateSavedWorkflowMetaOp,
 } from "./saved-workflows.js";
 import { findSavedWorkflowForRunOp, saveSavedWorkflowFromRunOp } from "./saved-workflows-run.js";
-import { listMcpServers, setWorkspaceMcpTrust } from "./mcp.js";
+import { listMcpServers, reloadMcpServers, setWorkspaceMcpTrust } from "./mcp.js";
 import {
   callMcpUiTool,
   sampleMcpUi,
@@ -894,6 +894,8 @@ export class ZCodeProtocolAgentServer {
         return await setWorkspaceMcpTrust(this.context, request.params);
       case zcodeProtocolMethods.mcpList:
         return await listMcpServers(this.context, request.params);
+      case zcodeProtocolMethods.mcpReload:
+        return await reloadMcpServers(this.context, request.params);
       case zcodeProtocolMethods.mcpReadResource:
         return await readMcpUiResource(this.context, request.params);
       case zcodeProtocolMethods.mcpUiOpenInstance:

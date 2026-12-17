@@ -2313,6 +2313,23 @@ export function createZCodeTaskServiceAdapter(
       }
     },
 
+    async reloadMcpServers(params) {
+      // desktop/web 输入框 `/mcp reload`：会话级强制重读 MCP 配置源（与 TUI 同语义）。
+      // 只重读配置、不改变任务状态，无需 syncer/queue 协调，直接透传 agent 服务。
+      const target = params.workspacePath
+        ? {
+            taskId: params.taskId,
+            workspacePath: params.workspacePath,
+            workspaceIdentity: params.workspaceIdentity,
+          }
+        : getTaskTarget(params.taskId);
+      return options.zcodeAgentService.reloadMcpServers({
+        workspacePath: target.workspacePath,
+        workspaceIdentity: target.workspaceIdentity,
+        sessionId: params.taskId,
+      });
+    },
+
     async goalSession(params) {
       // v4 sendGoalCommand 只覆盖 set 语义（text 原文），
       // 本 facade 的 action=resume/clear/replace/status 依赖旧 op 的结构化 action 面

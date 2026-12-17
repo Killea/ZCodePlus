@@ -1234,6 +1234,14 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         // `/mcp reload`：手动强制重读配置源（清去抖并等待采纳）；features.mcp 关闭或无配置源时 no-op。
         await mcpConfigurationSource?.flush?.();
       },
+      dropExplicitMcpServers: () => {
+        // `/mcp reload`（desktop 等显式注入链路）：就地清空 create/resume 注入的 explicit
+        // 覆盖。配置源捕获的是同一对象引用（dynamic-mcp-config 的 explicitServers），清空后
+        // 下一次快照回到文件解析路径；TUI 等无 runtimeConfig.mcp 的链路 no-op。
+        const servers = options.runtimeConfig?.mcp?.servers;
+        if (!servers) return;
+        for (const key of Object.keys(servers)) delete servers[key];
+      },
       ...(options.configuredDefaultModelSelection
         ? {
             configuredDefaultModelSelection: options.configuredDefaultModelSelection,

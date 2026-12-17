@@ -11,6 +11,7 @@ import { createServiceDescriptor } from "#src/descriptors.js";
 import type {
   ZCodeImportSessionsResult,
   ZCodeImportableSessionCandidate,
+  ZCodeMcpReloadResult,
   ZCodeSessionCompactResult,
   ZCodeSessionGoalAction,
   ZCodeSessionGoalResult,
@@ -382,6 +383,13 @@ export interface IZCodeTaskService {
     instructions?: string;
     expectedRevision?: number;
   }): Promise<ZCodeSessionCompactResult>;
+
+  /** desktop/web 输入框 `/mcp reload`：会话级强制重读 MCP 配置源；与 TUI `/mcp reload` 同语义。 */
+  reloadMcpServers(params: {
+    taskId: string;
+    workspacePath?: string;
+    workspaceIdentity?: string;
+  }): Promise<ZCodeMcpReloadResult>;
 
   /** 执行 agent 内建 /goal 命令；不要把 /goal 当普通正文 prompt 发送。 */
   goalSession(params: {

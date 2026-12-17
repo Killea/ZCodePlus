@@ -7102,6 +7102,9 @@ const esES: Record<string, string> = {
   "chat.slash.app.plan.description": "Activar el modo Plan",
   "chat.compact.runningBlocked": "Comprime el contexto cuando termine la tarea actual.",
   "chat.compact.queued": "Compresión en cola; se ejecutará en orden.",
+  "chat.mcpReload.success": "Configuración de MCP recargada; los servidores se reconectan en segundo plano y las herramientas actualizadas se aplican desde el siguiente mensaje.",
+  "chat.mcpReload.failed": "No se pudo recargar la configuración de MCP.",
+  "chat.mcpReload.noSession": "No hay ninguna sesión activa; las nuevas sesiones cargan la configuración de MCP más reciente automáticamente.",
   "chat.compact.duplicateBlocked": "Ya hay una compresión en ejecución o en cola.",
   "chat.modelSwitch.contextWindowGuard.title": "Comprime el contexto antes de cambiar de modelo",
   "chat.modelSwitch.contextWindowGuard.description":

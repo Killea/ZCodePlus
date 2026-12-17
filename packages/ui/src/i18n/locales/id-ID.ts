@@ -6985,6 +6985,9 @@ const idID: Record<string, string> = {
   "chat.slash.app.plan.description": "Aktifkan mode perencanaan",
   "chat.compact.runningBlocked": "Konteks dapat dikompresi setelah tugas saat ini selesai.",
   "chat.compact.queued": "Kompresi telah masuk antrean dan akan dijalankan sesuai urutan.",
+  "chat.mcpReload.success": "Konfigurasi MCP dimuat ulang; server terhubung kembali di latar belakang dan alat yang diperbarui berlaku dari pesan berikutnya.",
+  "chat.mcpReload.failed": "Gagal memuat ulang konfigurasi MCP.",
+  "chat.mcpReload.noSession": "Tidak ada sesi aktif; sesi baru memuat konfigurasi MCP terbaru secara otomatis.",
   "chat.compact.duplicateBlocked": "Kompresi sudah berjalan atau ada dalam antrean.",
   "chat.modelSwitch.contextWindowGuard.title": "Kompresikan konteks sebelum mengganti model",
   "chat.modelSwitch.contextWindowGuard.description":

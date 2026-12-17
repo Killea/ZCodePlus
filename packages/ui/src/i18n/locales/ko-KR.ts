@@ -6385,6 +6385,9 @@ const koKR: Record<string, string> = {
   "chat.slash.app.plan.description": "계획 모드 사용",
   "chat.compact.runningBlocked": "현재 작업이 끝난 후 컨텍스트를 압축하세요.",
   "chat.compact.queued": "압축이 대기열에 추가되어 순서대로 실행됩니다.",
+  "chat.mcpReload.success": "MCP 설정을 다시 불러왔습니다. 연결은 백그라운드에서 정리되며 업데이트된 도구는 다음 메시지부터 적용됩니다.",
+  "chat.mcpReload.failed": "MCP 설정을 다시 불러오지 못했습니다.",
+  "chat.mcpReload.noSession": "활성 세션이 없습니다. 새 세션에서는 최신 MCP 설정이 자동으로 로드됩니다.",
   "chat.compact.duplicateBlocked": "압축이 이미 실행 중이거나 대기 중입니다.",
   "chat.modelSwitch.contextWindowGuard.title": "모델을 전환하기 전에 컨텍스트를 압축하세요",
   "chat.modelSwitch.contextWindowGuard.description":

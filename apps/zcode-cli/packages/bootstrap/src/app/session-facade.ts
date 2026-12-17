@@ -145,6 +145,12 @@ interface CreateSessionFacadeDeps {
   providerRegistry: ProviderRegistryModelSource;
   /** `/mcp reload` 底层：立即重读 MCP 配置源；缺席（无配置源、测试装配）时命令仍返回状态投影。 */
   reloadMcpConfiguration?: () => Promise<void>;
+  /**
+   * `/mcp reload` 的显式覆盖清理：desktop 等注入链路在 create/resume 时把 mcpServers
+   * 快照写进 runtimeConfig，配置源捕获的是同一对象引用；就地清空后下一次快照回到文件解析。
+   * 缺席（TUI、测试装配）或本装配无注入时 no-op。
+   */
+  dropExplicitMcpServers?: () => void;
   resolveUiLocale(locale: UiLocale): SupportedLocale;
   runtime: AgentRuntime;
   sessionId: SessionId;
@@ -392,8 +398,10 @@ export function createSessionFacade(deps: CreateSessionFacadeDeps): SessionFacad
         deps.untrustedProjectMcpServers,
       ),
     reloadMcpServers: async () => {
-      // 手动重载：先强制重读配置源；变化经订阅回调进入 reconcile，工具目录在下一轮收敛
-      // （docs/design/v2/commands.md「TUI `/mcp reload`」）。信任门不变，reload 不隐式信任 project server。
+      // 手动重载：先清掉显式覆盖（若有，desktop 注入链路），再强制重读配置源；变化经订阅
+      // 回调进入 reconcile，工具目录在下一轮收敛（docs/design/v2/commands.md「TUI `/mcp
+      // reload`」与「Desktop `/mcp reload`」）。信任门不变，reload 不隐式信任 project server。
+      deps.dropExplicitMcpServers?.();
       await deps.reloadMcpConfiguration?.();
       return listMcpServerStatuses(
         deps.mcpPort,

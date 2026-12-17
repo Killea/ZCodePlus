@@ -6529,6 +6529,9 @@ const ruRU: Record<string, string> = {
   "chat.slash.app.plan.description": "Включить режим планирования",
   "chat.compact.runningBlocked": "Сожмите контекст после завершения текущей задачи.",
   "chat.compact.queued": "Сжатие поставлено в очередь и будет выполнено по порядку.",
+  "chat.mcpReload.success": "Конфигурация MCP перезагружена; серверы переподключаются в фоновом режиме, обновленные инструменты применяются со следующего сообщения.",
+  "chat.mcpReload.failed": "Не удалось перезагрузить конфигурацию MCP.",
+  "chat.mcpReload.noSession": "Нет активного сеанса; новые сеансы автоматически загружают последнюю конфигурацию MCP.",
   "chat.compact.duplicateBlocked": "Сжатие уже выполняется или стоит в очереди.",
   "chat.modelSwitch.contextWindowGuard.title": "Сожмите контекст перед сменой модели",
   "chat.modelSwitch.contextWindowGuard.description":

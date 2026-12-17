@@ -8,7 +8,11 @@ import type { Logger, McpConnectionSnapshot, McpPort, McpServerStatus } from "@z
 import {
   zcodeMcpListParamsSchema,
   zcodeMcpListResultSchema,
+  zcodeMcpReloadParamsSchema,
+  zcodeMcpReloadResultSchema,
   type ZCodeMcpListResult,
+  type ZCodeMcpReloadResult,
+  type ZCodeMcpServerStatusSnapshot,
 } from "@zcode/shared";
 import {
   listMcpServerStatuses,
@@ -19,7 +23,11 @@ import { StartupTimer, startupNow } from "../startup-logging.js";
 import { getCliStorageRoot } from "../app/paths.js";
 import { resolveStartupPlugins } from "../app/startup-marks.js";
 import { protocolMcpServersToRuntimeMcpConfig } from "./protocol-mcp-config.js";
-import { parseParams, type ZCodeProtocolAgentServerContext } from "./server-types.js";
+import {
+  parseParams,
+  requireSession,
+  type ZCodeProtocolAgentServerContext,
+} from "./server-types.js";
 
 const noopLogger: Logger = {
   debug: () => undefined,
@@ -195,17 +203,33 @@ export async function listMcpServers(
   return projectMcpListResult(await withReviews(statuses));
 }
 
-function projectMcpListResult(statuses: Record<string, McpServerStatus>): ZCodeMcpListResult {
+function projectMcpStatuses(
+  statuses: Record<string, McpServerStatus>,
+): Record<string, ZCodeMcpServerStatusSnapshot> {
   // runtime 的诊断码不属于 App 状态协议；即使值为 undefined，直接透传也会触发严格 schema 拒绝。
-  // 三种返回路径共用投影，只移除这个内部字段，其余公开字段仍严格校验。
-  return zcodeMcpListResultSchema.parse({
-    statuses: Object.fromEntries(
-      Object.entries(statuses).map(([name, { errorCode: _errorCode, ...status }]) => [
-        name,
-        status,
-      ]),
-    ),
-  });
+  // mcp/list 与 mcp/reload 共用投影，只移除这个内部字段，其余公开字段仍严格校验。
+  return Object.fromEntries(
+    Object.entries(statuses).map(([name, { errorCode: _errorCode, ...status }]) => [name, status]),
+  );
+}
+
+function projectMcpListResult(statuses: Record<string, McpServerStatus>): ZCodeMcpListResult {
+  return zcodeMcpListResultSchema.parse({ statuses: projectMcpStatuses(statuses) });
+}
+
+/**
+ * desktop/web 输入框 `/mcp reload` 的会话级入口（与 TUI command-center 同语义）：
+ * facade 先清掉创建时注入的显式 MCP 覆盖（配置源捕获同一对象引用），再 flush 配置源；
+ * 变化经订阅回调进入 reconcile，工具目录在下一轮收敛。信任门不变，不隐式信任 project server。
+ */
+export async function reloadMcpServers(
+  context: ZCodeProtocolAgentServerContext,
+  rawParams: unknown,
+): Promise<ZCodeMcpReloadResult> {
+  const params = parseParams(zcodeMcpReloadParamsSchema, rawParams);
+  const record = requireSession(context, params.sessionId, { operation: "mcpReload" });
+  const statuses = await record.app.reloadMcpServers();
+  return zcodeMcpReloadResultSchema.parse({ statuses: projectMcpStatuses(statuses) });
 }
 
 async function waitForOAuthAuthorizationSnapshot(

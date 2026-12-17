@@ -7019,6 +7019,9 @@ const trTR: Record<string, string> = {
   "chat.slash.app.plan.description": "Plan modunu etkinleştir",
   "chat.compact.runningBlocked": "Bağlamı mevcut görev bittikten sonra sıkıştırın.",
   "chat.compact.queued": "Sıkıştırma sıraya alındı. Sırası geldiğinde çalışacak.",
+  "chat.mcpReload.success": "MCP yapılandırması yeniden yüklendi; sunucular arka planda yeniden bağlanır ve güncellenen araçlar sonraki mesajdan itibaren geçerli olur.",
+  "chat.mcpReload.failed": "MCP yapılandırması yeniden yüklenemedi.",
+  "chat.mcpReload.noSession": "Etkin oturum yok; yeni oturumlar en son MCP yapılandırmasını otomatik olarak yükler.",
   "chat.compact.duplicateBlocked": "Bir sıkıştırma işlemi zaten sürüyor veya sırada bekliyor.",
   "chat.modelSwitch.contextWindowGuard.title": "Modeli değiştirmeden önce bağlamı sıkıştırın",
   "chat.modelSwitch.contextWindowGuard.description":

@@ -80,3 +80,31 @@ it("flush re-reads changed files immediately and stays quiet when content is unc
     watchers.length = 0;
   }
 });
+
+it("treats an emptied explicit override as absent and re-derives from files on flush", async () => {
+  const root = await mkdtemp(join(tmpdir(), "mcp-explicit-drop-"));
+  const config = join(root, "config.json");
+  await writeFile(config, JSON.stringify({ mcp: { servers: { fromFiles: { command: "node" } } } }));
+  // desktop 注入链路：explicit 覆盖在创建时捕获同一对象引用，`/mcp reload` 就地清空。
+  const explicit: Record<string, { command: string }> = { injected: { command: "injected" } };
+  const source = await createDynamicMcpConfigSource({
+    configPaths: [config],
+    userConfigPath: config,
+    pluginStorageRoot: join(root, "plugins"),
+    pluginRoots: [],
+    explicitServers: explicit,
+    workingDirectory: root,
+  });
+  try {
+    expect(source.getSnapshot().servers.injected).toMatchObject({ command: "injected" });
+    for (const key of Object.keys(explicit)) delete explicit[key];
+    await source.flush?.();
+    // 清空后的 explicit 等同未提供：快照回到文件解析，注入项消失、文件项出现。
+    expect(source.getSnapshot().servers.injected).toBeUndefined();
+    expect(source.getSnapshot().servers.fromFiles).toMatchObject({ command: "node" });
+  } finally {
+    source.close();
+    await rm(root, { recursive: true, force: true });
+    watchers.length = 0;
+  }
+});

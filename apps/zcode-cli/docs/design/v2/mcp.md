@@ -277,6 +277,8 @@ MCP servers:
 
 `/mcp reload` immediately re-reads every MCP configuration source and adopts a fresh snapshot — the manual counterpart of the watched config source, for cases where the watcher missed an event or the user wants a deterministic "apply now" point. The response carries the same status list as `/mcp list`; connection convergence and tool re-registration happen at turn boundaries. The trust gate is unchanged: workspace-origin servers still require `/mcp connect <server>` (or an existing trust record), and reload never implicitly trusts a project server.
 
+Desktop/web reach the same entry through the composer's local-command intercept (`/mcp reload`) plus a session-scoped `mcp/reload` protocol method. Desktop-continuous sessions inject an explicit `mcpServers` snapshot at create/resume, so the desktop path first drops that in-process override — the config source captured the same object reference, and an emptied explicit set is treated as not provided — then flushes exactly like the TUI path, and the next snapshot re-derives from the configuration files.
+
 ## TUI Sidebar Projection
 
 The TUI right sidebar shows the same configured MCP server status as `/mcp list`

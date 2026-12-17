@@ -104,6 +104,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog.js";
 import { Spinner } from "@/components/ui/spinner.js";
+import { toast } from "@/components/ui/toast.js";
 import {
   useComposerVoiceInput,
   useVoiceInputShortcut,
@@ -1826,6 +1827,42 @@ function ConversationComposerImpl({
         }
         return;
       }
+      // /mcp reload 是本地命令（与 TUI command-center 同名）：在模型配置、队列和消息历史
+      // 处理之前截获，走任务服务的会话级 reloadMcpServers（mcp/reload 协议方法，与 TUI
+      // 同语义：清显式覆盖 → 强制重读配置源 → 订阅回调 reconcile → 下一轮工具重注册），
+      // 不把文本发给模型。无会话（草稿态）时给出提示而不是静默吞掉。
+      if (/^\/mcp reload$/.test(trimmed)) {
+        if (pendingRef.current) return;
+        const taskService = services?.zcodeTaskService;
+        if (!taskService || !sessionId) {
+          toast(intl.formatMessage({ id: "chat.mcpReload.noSession" }));
+          return;
+        }
+        const revision = contentRevisionRef.current;
+        const scope = draftScopeRef.current;
+        pendingRef.current = true;
+        setPending(true);
+        try {
+          await taskService.reloadMcpServers({
+            taskId: sessionId,
+            workspacePath,
+            ...(workspaceIdentity ? { workspaceIdentity } : {}),
+          });
+          toast(intl.formatMessage({ id: "chat.mcpReload.success" }));
+          if (scope === draftScopeRef.current && revision === contentRevisionRef.current) {
+            inputApiRef.current?.clear();
+            updateText("");
+            persistDraftNow(scope);
+          }
+        } catch (error) {
+          logger.lifecycle.warn("[mcp-reload] 重载失败", String(error));
+          toast(intl.formatMessage({ id: "chat.mcpReload.failed" }));
+        } finally {
+          pendingRef.current = false;
+          setPending(false);
+        }
+        return;
+      }
       // 草稿首发 accepted 后同一 composer 会原地从 __draft__ promotion 到
       // session scope；若成功清理时再读可变 ref，会误清新 scope，并把首条输入残留在
       // __draft__，下次新建任务又恢复。发送开始时冻结真正提交的 scope。
@@ -2223,6 +2260,8 @@ function ConversationComposerImpl({
       recoveryAllowed,
       uiStore,
       attachmentsApi,
+      intl,
+      services,
       captureComposerSubmissionDraftTransaction,
       conversationSelectionReferences,
       conversationTelemetry,

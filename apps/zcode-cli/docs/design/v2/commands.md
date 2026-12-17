@@ -207,6 +207,20 @@ Headless `--target` 测试覆盖：
 - bootstrap facade `reloadMcpServers()` flush 配置源并返回状态投影；flush 依赖缺席时仍返回状态投影。
 - command center 执行 `/mcp reload` 时调用 `reloadMcpServers()` 并返回确认文案与状态列表，不发送模型 prompt；`reloadMcpServers` 缺席时返回不可用提示。
 
+## Desktop `/mcp reload`
+
+desktop/web 输入框同样截获 `/mcp reload`（与 `/reload` 同类的本地命令，composer 提交路径在模型配置、队列和消息历史处理之前识别），不发送模型请求。与 TUI 的差异在显式注入链路：desktop-continuous 创建/恢复会话时由 UI 解析并把 `mcpServers` 快照一次性写入 runtimeConfig（见 server-operations `createRecord` 注释），该快照在会话生命周期内不随配置变化；因此 desktop 侧 `mcp/reload` 协议方法（session 级）在 flush 前先就地清空这份显式覆盖——配置源捕获的是同一对象引用，清空后下一次快照回到文件解析路径——再由订阅回调驱动 reconcile 与下一轮工具重注册。
+
+- 触发：composer 截获 `/mcp reload` → `IZCodeTaskService.reloadMcpServers({ taskId, workspacePath?, workspaceIdentity? })` → host 服务链 → `mcp/reload` 协议方法；草稿态（无会话）给出提示，不静默失败。
+- 结果：返回与 `mcp/list` 同形的状态投影；UI 以 toast 反馈成功/失败，不改动消息历史。
+- 信任门与轮次边界不变：workspace 来源 server 仍需信任批准；工具目录在下一条正常输入重注册。
+
+测试覆盖：
+
+- adapters 加载器把空 explicit 覆盖视为未提供（desktop 清空后回到文件解析，含 filesystem workspace 追加）。
+- bootstrap facade `reloadMcpServers()` 先清空显式覆盖再 flush；无显式注入（TUI）时清空为 no-op。
+- shared 协议契约：`mcp/reload` params 只接受 sessionId，result 与 `mcp/list` 同形。
+
 ## Auth Login Setup
 
 `/login`、`/logout` 与进程级 `zcode login` / `zcode logout` 共用 [`auth-login.md`](./auth-login.md) 的 bootstrap service。OAuth、打开浏览器、credential 读写、配置 patch 都放在 adapter/bootstrap 层；core 不读取环境变量、不直接网络请求、不直接写配置文件。

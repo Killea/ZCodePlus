@@ -164,11 +164,17 @@ export function createMcpConfigurationLoader(options: McpConfigurationLoaderOpti
         ]);
       }
     }
-    servers = { ...pluginServers, ...(options.explicitServers ?? servers) };
+    // desktop `/mcp reload` 会就地清空 explicit 覆盖（配置源捕获同一对象引用）；空对象
+    // 等同未提供，回到文件解析路径，否则插件合并后用户/项目配置会整体丢失。
+    const explicitServers =
+      options.explicitServers && Object.keys(options.explicitServers).length > 0
+        ? options.explicitServers
+        : undefined;
+    servers = { ...pluginServers, ...(explicitServers ?? servers) };
     const filesystem = servers.filesystem;
     // 配置重载发生在真正的执行环境；只补当前 workspace，不能丢掉首次创建时的目录授权。
     if (
-      !options.explicitServers &&
+      !explicitServers &&
       filesystem?.type === "stdio" &&
       filesystem.args?.some((arg) => arg.includes("@modelcontextprotocol/server-filesystem")) &&
       (

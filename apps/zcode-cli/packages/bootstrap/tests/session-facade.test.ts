@@ -468,12 +468,18 @@ it("lists and connects the current MCP configuration instead of the initial map"
   expect(connectServer).toHaveBeenCalledWith("next", configured.next, expect.anything());
 });
 
-it("reloads MCP configuration by flushing the source before projecting statuses", async () => {
+it("reloads MCP configuration by dropping the explicit override before flushing", async () => {
   let configured: Record<string, { type: string; command: string }> = {
     local: { type: "stdio", command: "local" },
   };
-  // flush 模拟配置源重读：新 server 落盘后出现在下一次快照里。
+  const calls: string[] = [];
+  // drop 模拟 desktop 注入链路清空 explicit 覆盖；flush 模拟配置源重读：
+  // 新 server 落盘后出现在下一次快照里。
+  const dropExplicitMcpServers = vi.fn(() => {
+    calls.push("drop");
+  });
   const reloadMcpConfiguration = vi.fn(async () => {
+    calls.push("flush");
     configured = { ...configured, newcomer: { type: "stdio", command: "newcomer" } };
   });
   const facade = createSessionFacade({
@@ -481,11 +487,15 @@ it("reloads MCP configuration by flushing the source before projecting statuses"
     runtime: {},
     getConfiguredMcpServers: () => configured,
     mcpPort: { status: async () => ({}) },
+    dropExplicitMcpServers,
     reloadMcpConfiguration,
     traceContext: { traceId: "mcp-reload" },
     workingDirectory: "/workspace",
   } as never);
   const statuses = await facade.reloadMcpServers();
+  // 顺序：先清显式覆盖再强制重读，否则下一次快照仍被旧 explicit 遮蔽。
+  expect(calls).toEqual(["drop", "flush"]);
+  expect(dropExplicitMcpServers).toHaveBeenCalledOnce();
   expect(reloadMcpConfiguration).toHaveBeenCalledOnce();
   expect(Object.keys(statuses).sort()).toEqual(["local", "newcomer"]);
   expect(statuses.local).toMatchObject({

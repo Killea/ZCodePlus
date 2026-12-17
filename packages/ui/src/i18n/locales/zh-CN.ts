@@ -6559,6 +6559,9 @@ const zhCN: Record<string, string> = {
   "chat.slash.app.plan.description": "开启计划模式",
   "chat.compact.runningBlocked": "运行中不能压缩上下文，请等待当前任务结束。",
   "chat.compact.queued": "已加入队列，将按顺序压缩上下文。",
+  "chat.mcpReload.success": "MCP 配置已重载；连接在后台收敛，更新后的工具从下一条消息生效。",
+  "chat.mcpReload.failed": "MCP 配置重载失败。",
+  "chat.mcpReload.noSession": "当前没有进行中的会话；新建会话会自动加载最新 MCP 配置。",
   "chat.compact.duplicateBlocked": "已有压缩任务正在运行或排队。",
   "chat.modelSwitch.contextWindowGuard.title": "需要压缩上下文后再切换模型",
   "chat.modelSwitch.contextWindowGuard.description":

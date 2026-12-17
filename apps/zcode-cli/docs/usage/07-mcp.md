@@ -27,7 +27,7 @@ MCP 为 CLI 提供外部工具。运行配置使用 `mcp.servers`，每个 serve
 
 同名 server 的用户配置优先于项目配置。定位“改了项目配置却没生效”时，先检查用户配置和插件是否也声明了该服务。
 
-配置改动会自动生效：运行时对 user config、project config、插件安装记录与回退文件做去抖文件监听，变化后按新快照重连，工具目录在下一条正常输入时更新。需要确定性的“立即生效”入口时（watcher 错过事件、去抖窗口中等），执行 `/mcp reload`：立即重读全部配置来源并返回当前状态列表。注意 project 来源的 server 仍要 `/mcp connect <server>` 信任批准后才连接，与安装时一致。
+配置改动会自动生效：运行时对 user config、project config、插件安装记录与回退文件做去抖文件监听，变化后按新快照重连，工具目录在下一条正常输入时更新。需要确定性的“立即生效”入口时（watcher 错过事件、去抖窗口中等），执行 `/mcp reload`：立即重读全部配置来源并返回当前状态列表。desktop/web 在输入框输入 `/mcp reload` 同样生效：会话级协议方法先丢弃创建时注入的显式 MCP 快照再重读文件，安装新 MCP 后无需重启 IDE。注意 project 来源的 server 仍要 `/mcp connect <server>` 信任批准后才连接，与安装时一致。
 
 ## 验证与评测
 

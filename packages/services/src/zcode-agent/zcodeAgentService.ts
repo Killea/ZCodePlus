@@ -110,6 +110,7 @@ import {
   ZCODE_PROTOCOL_NAME,
   ZCODE_PROTOCOL_VERSION,
   zcodeMcpListResultSchema,
+  zcodeMcpReloadResultSchema,
   zcodeWorkspaceMcpTrustResultSchema,
   zcodePermissionRequestParamsSchema,
   zcodeBrowserListParamsSchema,
@@ -259,6 +260,7 @@ import type {
   ZCodeAgentCancelPluginOperationParams,
   ZCodeAgentCompactParams,
   ZCodeAgentConfigurePluginParams,
+  ZCodeAgentMcpReloadParams,
   ZCodeAgentResetPluginConfigParams,
   ZCodeAgentCreateSessionParams,
   ZCodeAgentInstallPluginParams,
@@ -476,6 +478,9 @@ const PLUGIN_MANAGEMENT_REQUEST_TIMEOUT_MS = 5 * 60_000;
 const CHILD_PROCESSES_REQUEST_TIMEOUT_MS = 800;
 const PLUGIN_OPERATION_CANCEL_REQUEST_TIMEOUT_MS = 5_000;
 const SESSION_COMPACT_REQUEST_TIMEOUT_MS = 5 * 60_000;
+// `/mcp reload` 的强制重读含插件解析、回退文件与去抖清除；与 mcp/list 状态查询同量级放宽，
+// 避免慢盘/大插件目录时默认协议超时误杀一次本应立即完成的刷新。
+const MCP_RELOAD_REQUEST_TIMEOUT_MS = 30_000;
 
 interface PendingPermissionRequest {
   client: ZCodeProtocolClient;
@@ -6424,6 +6429,43 @@ export function createZCodeAgentService(
           durationMs: Date.now() - startedAt,
           error: error instanceof Error ? error.message : String(error),
           inputId: params.inputId,
+          sessionId: params.sessionId,
+          workspaceKey: resolveWorkspaceKey(params),
+          workspacePath: params.workspacePath,
+        });
+        throw error;
+      }
+    },
+
+    async reloadMcpServers(params: ZCodeAgentMcpReloadParams) {
+      // desktop/web 输入框 `/mcp reload`：会话级强制重读 MCP 配置源（与 TUI 同语义）。
+      // 重读含插件解析与回退文件，可能慢于普通请求；放宽到与 mcp/list 状态查询同量级。
+      const startedAt = Date.now();
+      const client = await getClient(params);
+      const sessionTraceId = getSessionTraceId(params);
+      logger.info(sessionTraceId, "ZCode Protocol mcp/reload 开始", {
+        sessionId: params.sessionId,
+        workspaceKey: resolveWorkspaceKey(params),
+        workspacePath: params.workspacePath,
+      });
+      try {
+        const result = await client.request(
+          zcodeProtocolMethods.mcpReload,
+          { sessionId: params.sessionId },
+          zcodeMcpReloadResultSchema,
+          { timeoutMs: MCP_RELOAD_REQUEST_TIMEOUT_MS },
+        );
+        logger.info(sessionTraceId, "ZCode Protocol mcp/reload ACK", {
+          durationMs: Date.now() - startedAt,
+          sessionId: params.sessionId,
+          workspaceKey: resolveWorkspaceKey(params),
+          workspacePath: params.workspacePath,
+        });
+        return result;
+      } catch (error) {
+        logger.warn(sessionTraceId, "ZCode Protocol mcp/reload 失败", {
+          durationMs: Date.now() - startedAt,
+          error: error instanceof Error ? error.message : String(error),
           sessionId: params.sessionId,
           workspaceKey: resolveWorkspaceKey(params),
           workspacePath: params.workspacePath,

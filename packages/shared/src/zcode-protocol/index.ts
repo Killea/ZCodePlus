@@ -936,6 +936,21 @@ export const zcodeMcpListResultSchema = z
   .strict();
 export type ZCodeMcpListResult = z.infer<typeof zcodeMcpListResultSchema>;
 
+// desktop/web 的 `/mcp reload`：会话级手动强制刷新 MCP 配置源（TUI 同语义入口，
+// 见 apps/zcode-cli/docs/design/v2/commands.md「Desktop `/mcp reload`」）。
+export const zcodeMcpReloadParamsSchema = z
+  .object({
+    sessionId: nonEmptyString,
+  })
+  .strict();
+export type ZCodeMcpReloadParams = z.infer<typeof zcodeMcpReloadParamsSchema>;
+export const zcodeMcpReloadResultSchema = z
+  .object({
+    statuses: z.record(z.string(), zcodeMcpServerStatusSnapshotSchema),
+  })
+  .strict();
+export type ZCodeMcpReloadResult = z.infer<typeof zcodeMcpReloadResultSchema>;
+
 // 插件 UI：UI 发起的 MCP 资源读取与工具调用，
 // 按 pluginId 限定 server 归属，agent 侧 fail closed。
 export const zcodeMcpUiOpenInstanceParamsSchema = z
@@ -4487,6 +4502,8 @@ export const zcodeProtocolMethods = {
   workspaceCancelGenerateText: "workspace/cancelGenerateText",
   providerTestModelConnectivity: "provider/testModelConnectivity",
   mcpList: "mcp/list",
+  // desktop/web 输入框 `/mcp reload` 的会话级手动刷新；与 TUI command-center 同语义。
+  mcpReload: "mcp/reload",
   workspaceMcpTrust: "workspace/mcp/trust",
   mcpReadResource: "mcp/readResource",
   mcpUiOpenInstance: "mcp/uiOpenInstance",
@@ -4604,6 +4621,10 @@ export const zcodeProtocolSessionMethodContracts = {
   [zcodeProtocolMethods.mcpList]: {
     params: zcodeMcpListParamsSchema,
     result: zcodeMcpListResultSchema,
+  },
+  [zcodeProtocolMethods.mcpReload]: {
+    params: zcodeMcpReloadParamsSchema,
+    result: zcodeMcpReloadResultSchema,
   },
   [zcodeProtocolMethods.mcpReadResource]: {
     params: zcodeMcpReadResourceParamsSchema,

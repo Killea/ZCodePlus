@@ -6547,6 +6547,9 @@ const jaJP: Record<string, string> = {
   "chat.slash.app.plan.description": "プランモードを有効にする",
   "chat.compact.runningBlocked": "現在のタスクが終了してからコンテキストを圧縮してください。",
   "chat.compact.queued": "圧縮をキューに追加しました。順番に実行されます。",
+  "chat.mcpReload.success": "MCP 設定を再読み込みしました。接続はバックグラウンドで収束し、更新されたツールは次のメッセージから有効になります。",
+  "chat.mcpReload.failed": "MCP 設定の再読み込みに失敗しました。",
+  "chat.mcpReload.noSession": "アクティブなセッションがありません。新しいセッションでは最新の MCP 設定が自動的に読み込まれます。",
   "chat.compact.duplicateBlocked": "圧縮はすでに実行中またはキューに入っています。",
   "chat.modelSwitch.contextWindowGuard.title":
     "モデルを切り替える前にコンテキストを圧縮してください",
