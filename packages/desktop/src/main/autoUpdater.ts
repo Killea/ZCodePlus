@@ -14,6 +14,7 @@ import {
   DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   TEST_ZCODE_ENDPOINT_ORIGIN,
   PlatformChannels,
+  ZCODE_DESKTOP_UPDATE_ENABLED,
   ZCODE_VERSION,
   desktopMenuMessageIds,
   formatDesktopMenuMessage,
@@ -1699,6 +1700,13 @@ export function setAutoUpdaterMenuLocale(locale: Locale) {
 }
 
 export async function hydratePendingPostUpdateReleaseNotes(settingService: SettingServiceLike) {
+  // Fork 禁用更新：setting.json 在所有 flavor 间共享，上游正式版写入的
+  // pendingPostUpdateReleaseNotes 不能在本仓库恢复成 update-downloaded 状态——
+  // 否则「重启以更新」会把上游安装包装到 fork 上。这里只读不写，不清理共享设置，
+  // 以免影响同机上游正式版自己的状态。
+  if (!ZCODE_DESKTOP_UPDATE_ENABLED) {
+    return;
+  }
   const settings = await settingService.get();
   pendingPostUpdateReleaseNotes = settings.pendingPostUpdateReleaseNotes ?? null;
   deliveredPostUpdateReleaseNotesWebContentsId = null;
@@ -1764,6 +1772,8 @@ export function refreshAutoUpdaterReleaseChannel(
   receivePreviewUpdates: boolean,
   reason = "settings receivePreviewUpdates changed",
 ) {
+  // Fork 禁用更新：设置页开关行已隐藏，残留的 receivePreviewUpdates 值不能再触发 manifest 请求。
+  if (!ZCODE_DESKTOP_UPDATE_ENABLED) return;
   if (quitAndInstallState !== "idle") return;
   const nextChannel: ElectronReleaseChannel = receivePreviewUpdates ? "preview" : "stable";
 
@@ -1873,13 +1883,20 @@ export async function acknowledgePostUpdateReleaseNotes(
 }
 
 export async function initAutoUpdater(options: InitAutoUpdaterOptions = {}): Promise<void> {
-  if (options.enabled === false) {
+  // Fork 决策（ZCODE_DESKTOP_UPDATE_ENABLED=false，见 @zcode/shared env.ts）：
+  // 上游 release 不是本仓库构建的合法升级目标，启动后台检查与周期轮询一律不初始化，
+  // electron-updater 实例保持未配置，不向 /api/v1/releases/electron/manifest 发任何请求。
+  if (!ZCODE_DESKTOP_UPDATE_ENABLED || options.enabled === false) {
     autoUpdaterDisabledForProductFlavor = true;
     if (autoUpdatePollTimer) {
       clearInterval(autoUpdatePollTimer);
       autoUpdatePollTimer = null;
     }
-    logger.info("[auto-update] disabled for this desktop product flavor");
+    logger.info(
+      ZCODE_DESKTOP_UPDATE_ENABLED
+        ? "[auto-update] disabled for this desktop product flavor"
+        : "[auto-update] disabled: fork does not use upstream updates",
+    );
     return;
   }
   autoUpdaterDisabledForProductFlavor = false;
@@ -2232,6 +2249,13 @@ export function requestForceAutoUpdate(
   reason = "force-update",
   _minimumVersion?: string,
 ) {
+  // Fork 禁用更新：强制升级链路整体失效，既不检查也不下载；
+  // 直接以 dev-skipped 收口，避免调用方 UI 停在 checking。
+  if (!ZCODE_DESKTOP_UPDATE_ENABLED) {
+    logger.info(`[force-update] 跳过：fork 不使用上游更新 reason=${reason}`);
+    onStateChange({ kind: "dev-skipped", message: "upstream updates disabled in this fork" });
+    return () => {};
+  }
   const dispose = () => {
     if (activeForceAutoUpdateListener === onStateChange) {
       activeForceAutoUpdateListener = null;
@@ -2306,6 +2330,8 @@ export function requestForceAutoUpdate(
 }
 
 export function requestAutoUpdateCheckWithoutWindow(reason = "force-update") {
+  // Fork 禁用更新：无窗口检查是强更链路的变体，同样不发起任何更新请求。
+  if (!ZCODE_DESKTOP_UPDATE_ENABLED) return;
   if (quitAndInstallState !== "idle") return;
   logger.info(`[auto-update] ${reason}: user requested update check without renderer window`);
 
@@ -2350,6 +2376,8 @@ export function requestAutoUpdateCheckWithoutWindow(reason = "force-update") {
 }
 
 export function checkForUpdateMenuClick(originWindow?: BrowserWindow | null) {
+  // Fork 禁用更新：入口已全部隐藏，这里再拦一道，保证任何调用方都不能触发更新请求。
+  if (!ZCODE_DESKTOP_UPDATE_ENABLED) return;
   if (quitAndInstallState !== "idle") return;
   logger.info("[auto-update] user clicked Check for Updates");
 

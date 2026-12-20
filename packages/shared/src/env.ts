@@ -67,6 +67,19 @@ export const ZCODE_TELEMETRY_REPORT_ENDPOINT: string =
 export const ZCODE_AUTO_UPDATE_ENABLED: boolean =
   typeof __ZCODE_AUTO_UPDATE_ENABLED__ !== "undefined" ? __ZCODE_AUTO_UPDATE_ENABLED__ : false;
 
+/**
+ * Fork 决策（2026-12-20）：本仓库是 zai-org/ZCode 的深度 fork，上游 release 与本仓库
+ * 版本号不存在对应关系，安装上游更新包会覆盖 fork 改动。桌面端的更新检查、下载与
+ * 一切更新提示因此整体禁用，与产品身份、构建期 `ZCODE_AUTO_UPDATE` 开关、运行时
+ * 环境变量均无关。本常量是禁用决策的唯一事实来源：后台轮询、启动强制升级门、
+ * 手动检查入口、设置页更新开关与更新状态 UI 全部以它为门。
+ * 若未来 fork 自建更新通道，改回 `true` 并按 docs/desktop/auto-update-service-manifest.md
+ * 重新验收全链。
+ * 显式 boolean 标注：避免按字面量 false 收窄，让被禁用的更新路径仍参与类型检查，
+ * 恢复开关时不需要返工类型。
+ */
+export const ZCODE_DESKTOP_UPDATE_ENABLED: boolean = false;
+
 /** 将本地运行态与编译期 ZCODE_ENV 映射为 ARMS 控制台识别的上报环境标签 */
 export function mapZCodeEnvToArmsRumEnv(runtimeEnv: ZCodeRuntimeEnv): ArmsRumEnv {
   return runtimeEnv !== "development" && ZCODE_ENV === "production" ? "prod" : "local";

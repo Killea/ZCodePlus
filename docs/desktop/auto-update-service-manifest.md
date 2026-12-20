@@ -1,5 +1,28 @@
 # 桌面端服务端 Manifest 自动更新
 
+## Fork 状态（2026-12-20）：更新检查与更新提示整体禁用
+
+本仓库是 zai-org/ZCode 的深度 fork。上游 release 与本仓库版本号不存在对应关系，
+任何上游更新包装到本仓库构建上都会覆盖 fork 改动，因此本仓库的桌面端**不检查、
+不下载、不提示任何更新**，与产品身份（production/preview）、构建期 `ZCODE_AUTO_UPDATE`
+开关、运行时环境变量均无关。唯一事实来源是 `@zcode/shared` 的编译期常量
+`ZCODE_DESKTOP_UPDATE_ENABLED = false`（`packages/shared/src/env.ts`），具体行为边界：
+
+- 启动不初始化后台更新检查与周期轮询，`electron-updater` 实例保持未配置，
+  不会请求 `/api/v1/releases/electron/manifest`。
+- 启动强制升级门不执行：不请求 `/api/v1/client/configs` 的 `forceUpdate.minimalVersion` 探测，
+  不弹强制升级窗口，不阻断主窗口创建。
+- 原生菜单与渲染层帮助菜单的「检查更新」入口不展示；更新相关 IPC 命令不注册。
+- 设置页 `receivePreviewUpdates`、`autoDownloadAndInstallUpdates` 两个开关行不展示，
+  残留的设置值不再触发 manifest 通道刷新。
+- 更新状态机永远保持 `idle`：更新状态窗口、更新弹窗、顶栏更新按钮均不出现。
+- 恢复路径：若未来 fork 需要自建更新通道，把该常量改回 `true` 并按本文档与
+  `build-time-optional-capabilities.md` 重新验收全链；`dev-app-update.yml`、
+  `auto-update-*-smoke.mjs`、`test/e2e/ui-shell/updates/` 等 dev 更新测试设施随功能冻结，
+  在恢复前不代表当前行为，也不应再作为回归入口使用。
+
+本文档其余内容描述上游的完整更新设计，作为恢复时的参考保留。
+
 ## 背景
 
 旧版桌面端直接让 `electron-updater` 读取 CDN 上的 `latest*.yml`。这种方式适合静态全量发布，但不适合按设备灰度、区分 stable / preview 或在服务端把 preview 提升为 stable。新版客户端改为先请求 ZCode 服务端 manifest 接口，再把服务端返回的 `latest.yml` 同格式内容交给 `electron-updater` 执行下载、校验和安装。

@@ -10,6 +10,13 @@
 | 事件上报（数仓） | `ZCODE_TELEMETRY_REPORT_ENDPOINT` | 遥测事件在发送前直接返回 |
 | 自动更新 | `ZCODE_AUTO_UPDATE`（`1`、`true`、`yes` 为启用） | 与 Preview 形态相同，不检查、不下载更新 |
 
+> **Fork 决策（2026-12-20）**：本仓库是 zai-org/ZCode 的深度 fork，上游 release 与本仓库版本号
+> 不存在对应关系，安装上游更新包会覆盖 fork 改动。因此自动更新在本仓库**一律禁用**，
+> 不再受本文件的构建期开关控制；唯一事实来源是 `@zcode/shared` 的编译期常量
+> `ZCODE_DESKTOP_UPDATE_ENABLED = false`，行为边界见
+> [auto-update-service-manifest.md](auto-update-service-manifest.md) 顶部的 fork 状态说明。
+> 下表与下文关于 `ZCODE_AUTO_UPDATE` 的描述仅在上游仓库语境下保留，作为恢复时的参考。
+
 这样同一份源码可以产出“默认不上报、不自动更新”的构建，也可以产出启用这些能力的正式构建，
 不需要在源码里写死上报地址。
 

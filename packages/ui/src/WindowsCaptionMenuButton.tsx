@@ -1,4 +1,4 @@
-import { DesktopCommandIds } from "@zcode/shared";
+import { DesktopCommandIds, ZCODE_DESKTOP_UPDATE_ENABLED } from "@zcode/shared";
 import type { UpdateStatePayload } from "@zcode/shared";
 import { useCallback, useEffect, useState } from "react";
 import { useFeedbackStore } from "@/feedback/feedbackStore.js";
@@ -71,7 +71,9 @@ export function WindowsCaptionMenuButton({
     visible: false,
   });
   const [showCommunityMenuItem, setShowCommunityMenuItem] = useState(false);
-  const showDesktopUpdateEntry = shouldShowDesktopUpdateEntry();
+  // Fork 决策（ZCODE_DESKTOP_UPDATE_ENABLED=false）：上游更新整体禁用，标题栏菜单不展示
+  // 更新入口，也不再订阅更新状态。lib 函数保持上游原样，禁用收口在调用处（见 @zcode/shared env.ts）。
+  const showDesktopUpdateEntry = ZCODE_DESKTOP_UPDATE_ENABLED && shouldShowDesktopUpdateEntry();
 
   const syncUpdateState = useCallback(async () => {
     if (!platform.getUpdateState) {

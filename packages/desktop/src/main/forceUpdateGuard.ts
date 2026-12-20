@@ -1,5 +1,6 @@
 import {
   DEFAULT_ZCODE_ENDPOINT_ORIGIN,
+  ZCODE_DESKTOP_UPDATE_ENABLED,
   ZCODE_VERSION,
   buildZCodeEndpointUrls,
   getForceUpdateMinimalVersionFromConfig,
@@ -230,6 +231,13 @@ export function formatForceUpdateDialogText(
 export async function maybeBlockStartupForForceUpdate(
   options: ForceUpdateGuardOptions,
 ): Promise<ForceUpdateGuardResult> {
+  // Fork 决策（ZCODE_DESKTOP_UPDATE_ENABLED=false，见 @zcode/shared env.ts）：
+  // 上游的 forceUpdate.minimalVersion 对本仓库无意义——按它升级会装上覆盖 fork 改动的上游包。
+  // 启动门整体不执行：不请求 /api/v1/client/configs 探测、不弹强制升级窗口、不阻断主窗口。
+  if (!ZCODE_DESKTOP_UPDATE_ENABLED) {
+    options.logger.info("[force-update] 跳过：fork 不使用上游更新，启动强制升级门禁用");
+    return { blocked: false };
+  }
   const requirement = await resolveDesktopForceUpdateRequirement({
     ...options,
     endpointOrigin: options.endpointOrigin,

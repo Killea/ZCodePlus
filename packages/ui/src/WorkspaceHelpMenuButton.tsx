@@ -1,6 +1,6 @@
 import { PreinstalledToolsDialog } from "@/preinstalled-tools/index.js";
 import { useState } from "react";
-import { DesktopCommandIds } from "@zcode/shared";
+import { DesktopCommandIds, ZCODE_DESKTOP_UPDATE_ENABLED } from "@zcode/shared";
 import {
   TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER,
   TID_WORKSPACE_HELP_MENU_TRIGGER,
@@ -54,7 +54,9 @@ export function WorkspaceHelpMenuButton({
   const [preinstalledToolsOpen, setPreinstalledToolsOpen] = useState(false);
   const { url: vulnerabilityReportUrl, loading: vulnerabilityReportLoading } =
     useVulnerabilityReportUrl(open);
-  const updateMenu = useDesktopUpdateMenu(isDesktop);
+  // Fork 决策（ZCODE_DESKTOP_UPDATE_ENABLED=false）：上游更新整体禁用，帮助菜单不展示
+  // 更新入口也不订阅更新状态；hook 与 lib 保持上游原样，禁用收口在调用处（见 @zcode/shared env.ts）。
+  const updateMenu = useDesktopUpdateMenu(isDesktop && ZCODE_DESKTOP_UPDATE_ENABLED);
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const openFeatureRequest = useFeedbackStore((state) => state.openFeatureRequest);
   const helpMenuLabel = intl.formatMessage({ id: "workspaceHeader.help.menu" });
