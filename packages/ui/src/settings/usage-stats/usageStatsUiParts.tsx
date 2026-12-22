@@ -41,7 +41,7 @@ export function formatPercent(locale: string, value: number): string {
 /**
  * 把 USD 成本换算成显示币种并格式化（货币符号 + 数值）。
  * CNY 按 pricing.exchangeRate 换算；大数值用英文 K/M/B 紧凑单位（与 token 口径一致，强制 en-US）。
- * 成本恒非负；小于 1 时保留至多 4 位小数，避免缓存读取这类极小值被抹成 $0。
+ * 成本恒非负；小于 1 时保留至多 4 位小数。
  */
 export function formatUsageCost(usd: number, pricing: TokenPricing): string {
   if (!Number.isFinite(usd)) {
@@ -50,10 +50,20 @@ export function formatUsageCost(usd: number, pricing: TokenPricing): string {
   const isCny = pricing.currency === "CNY";
   const rate = isCny && pricing.exchangeRate > 0 ? pricing.exchangeRate : 1;
   const value = usd * rate;
+  // 汇率换算可能把极大输入（如 1e308 × 7.2）推成 Infinity，
+  // 与格式化前的有限检查同等对待，避免显示 "¥∞"。
+  if (!Number.isFinite(value)) {
+    return "--";
+  }
   const symbol = isCny ? "¥" : "$";
   const abs = Math.abs(value);
   if (abs === 0) {
     return `${symbol}0`;
+  }
+  // 4 位小数会把 0 < |value| < 0.00005 的非零成本舍入成 0（显示 "$0"），
+  // 让缓存读取这类极小值看起来像免费。用 "<$0.0001" 明确"非零但低于显示精度"。
+  if (abs < 0.00005) {
+    return `<${symbol}0.0001`;
   }
   const number =
     abs >= 1000

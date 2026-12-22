@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DEFAULT_TOKEN_PRICING,
   type TokenPriceMode,
@@ -56,9 +56,16 @@ function pricingToDraft(pricing: TokenPricing): PricingDraft {
   };
 }
 
+/**
+ * 只接受十进制数字（可含前导/末尾小数点），拒绝 0x10、1e5、Infinity、NaN、
+ * 数字分隔符等 Number() 也会解析但并非用户本意的写法；非法输入回退当前值。
+ */
+const DECIMAL_INPUT_PATTERN = /^\d*\.?\d*$/;
+
 function parsePriceInput(raw: string, fallback: number): number {
   const trimmed = raw.trim();
   if (!trimmed) return fallback;
+  if (!DECIMAL_INPUT_PATTERN.test(trimmed)) return fallback;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
@@ -66,6 +73,7 @@ function parsePriceInput(raw: string, fallback: number): number {
 function parseRateInput(raw: string, fallback: number): number {
   const trimmed = raw.trim();
   if (!trimmed) return fallback;
+  if (!DECIMAL_INPUT_PATTERN.test(trimmed)) return fallback;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
@@ -89,11 +97,17 @@ export function TokenPricingDialog({
   const { intl } = useZCodeIntl();
   const [draft, setDraft] = useState<PricingDraft>(() => pricingToDraft(pricing));
 
+  // 用 ref 持有最新 pricing：草稿只在"打开"这一跃迁时重置（依赖仅 open）。
+  // 若把 pricing 放进依赖，父组件因无关原因重渲染导致 pricing 对象身份变化时，
+  // 会在对话框打开期间覆盖用户未保存的编辑；ref 读取避免了这一身份耦合。
+  const latestPricingRef = useRef(pricing);
+  latestPricingRef.current = pricing;
+
   // 每次打开都从当前生效定价重置草稿，避免残留上次未保存的编辑。
   useEffect(() => {
     if (!open) return;
-    setDraft(pricingToDraft(pricing));
-  }, [open, pricing]);
+    setDraft(pricingToDraft(latestPricingRef.current));
+  }, [open]);
 
   const priceModeLabel = intl.formatMessage({ id: "settings.usage.cost.priceMode" });
   const activeTier = draft[draft.priceMode];

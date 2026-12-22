@@ -68,6 +68,7 @@
 - 「自定义价格」对话框：价格模式 switch（附空闲价/统一价说明）、币种 switch、当前模式单价编辑（读取/生成/缓存读取，仅显示生效档）、汇率输入（仅 CNY）、恢复默认、全局适用说明；保存时非法/空输入回退当前值
 - 新增 i18n key `settings.usage.cost.*`（title / total / customize / category.input 读取 / category.output 生成 / category.cacheRead 缓存读取 / priceMode / currency / exchangeRate / restoreDefault / pricingNote* 等），zh-CN 与 en-US 同步
 - 金额用等宽 + tabular-nums，紧凑单位（$1.23 / $12.3K）
+- 显示下限：`0 < |金额| < 0.00005`（4 位小数会舍入为零）显示为 `<$0.0001`（CNY 为 `<¥0.0001`），避免缓存读取这类极小值被抹成 `$0` 看似免费；换算后溢出为 `Infinity`（如极大输入 × 汇率）显示 `--`
 
 ### 验收
 
