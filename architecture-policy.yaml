@@ -2752,3 +2752,9 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/desktopWindowTransform.ts]
     reason: v4.2.0 已合入的 Linux 窗口缩放/拖动状态跟踪器（commit 3f367f4680），位于既有的 desktopWindowChrome.ts 同目录并仅由其调用以在非拖动期间移除外壳 clip-path；原提交漏登架构例外，不新增模块边界，接管整个 desktop 主进程目录不在本次开源同步范围内。
+  - id: app-usage-cost-estimation-components
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/settings/usage-stats/AppUsageCostSummaryCard.tsx
+      - packages/ui/src/settings/usage-stats/TokenPricingDialog.tsx
+    reason: token 成本估算功能（docs/ui/settings-usage-stats.md「成本估算」）的摘要卡与价格配置对话框，落在既有 AppUsagePanel.tsx / AppUsageModelUsagePieChart.tsx 同目录且仅由 AppUsagePanel 调用；计算函数已在 packages/shared/src/usage-stats.ts（estimateModelCost/estimateUsageCost），两文件只做展示与表单编辑，保存经宿主 settingService 整对象提交，不新增协议、状态 owner 或模块边界。接管 packages/ui/src 为 managed 模块需单独 boundary refactor，不在本次范围。

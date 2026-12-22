@@ -22,6 +22,7 @@ import {
   browserUseDefaultBrowserSchema,
 } from "./browser-use/backend.js";
 import { providerFamilyConnectionSelectionSettingsSchema } from "./provider-family-connection-selection.js";
+import { DEFAULT_TOKEN_PRICING, tokenPricingSchema } from "./usage-stats.js";
 import {
   connectionProfileSchema,
   sourceServerRecordSchema,
@@ -598,6 +599,9 @@ const appSettingsObjectSchema = z.object({
   nativeSearchEnhancementsEnabled: z.boolean().default(true),
   toolSearchMode: appToolSearchModeSchema.default(DEFAULT_APP_TOOL_SEARCH_MODE),
   totalTokensReminderEnabled: z.boolean().default(false),
+  // 模型用量成本估算价格配置（spec：docs/ui/settings-usage-stats.md「成本估算」）。
+  // 缺省套用 DeepSeek Flash 参考价；object 与 patch 双 schema 都要声明，否则显式值会被剥离。
+  tokenPricing: tokenPricingSchema.default(DEFAULT_TOKEN_PRICING),
   agentAlwaysBackgroundEnabled: z.boolean().default(true),
   onboardingOccupation: appSettingsOccupationSchema.nullish(),
   proactiveSuggestionsEnabled: z.boolean().optional(),
@@ -705,6 +709,7 @@ export const appSettingsPatchSchema = z.object({
   nativeSearchEnhancementsEnabled: z.boolean().optional(),
   toolSearchMode: appToolSearchModeSchema.optional(),
   totalTokensReminderEnabled: z.boolean().optional(),
+  tokenPricing: tokenPricingSchema.optional(),
   agentAlwaysBackgroundEnabled: z.boolean().optional(),
   onboardingOccupation: z
     .enum([

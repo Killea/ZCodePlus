@@ -45,6 +45,46 @@ describe("Usage Stats App Usage E2E", () => {
     await assertBodyIncludesAny(["4.5K"]);
   });
 
+  // 复用上一条用例结束时的 App Usage 面板（不再重新导航，避免设置页开关切换）。
+  it("US-AU-06: 成本估算卡与自定义价格对话框", async function () {
+    this.timeout(120_000);
+
+    // 摘要卡默认带 DeepSeek Flash 参考价说明，金额为 $ 记法。
+    await assertBodyIncludesAny(["Cost estimate", "成本估算"]);
+    await assertBodyIncludesAny(["DeepSeek Flash"]);
+    await browser.waitUntil(
+      async () => /\$\d/.test(await $("body").getText()),
+      { timeout: 20_000, timeoutMsg: "成本估算卡没有显示美元金额" },
+    );
+
+    // 价格模式切到统一价并保存：说明从参考价切到自定义估算。
+    await openTokenPricingDialog();
+    await clickDialogTestId("token-pricing-mode");
+    await clickDialogTestId("token-pricing-save");
+    await waitTokenPricingDialogClosed();
+    await assertBodyIncludesAny(["Custom pricing estimate", "自定义价格估算"]);
+
+    // 币种切 CNY：金额切到 ¥ 记法。
+    await openTokenPricingDialog();
+    await clickDialogTestId("token-pricing-currency");
+    await clickDialogTestId("token-pricing-save");
+    await waitTokenPricingDialogClosed();
+    await browser.waitUntil(
+      async () => (await $("body").getText()).includes("¥"),
+      { timeout: 20_000, timeoutMsg: "切换 CNY 后没有出现 ¥ 金额" },
+    );
+
+    // 恢复默认：说明回到 DeepSeek Flash 参考价。
+    await openTokenPricingDialog();
+    await clickDialogTestId("token-pricing-restore-default");
+    await clickDialogTestId("token-pricing-save");
+    await waitTokenPricingDialogClosed();
+    await browser.waitUntil(
+      async () => (await $("body").getText()).includes("DeepSeek Flash"),
+      { timeout: 20_000, timeoutMsg: "恢复默认后说明没有回到参考价" },
+    );
+  });
+
   it("US-AU-01: usage facts 清空后显示确定空态", async function () {
     this.timeout(60_000);
     clearAppUsageE2EFixture(getE2EAppDataPaths().homeDir);
@@ -88,6 +128,30 @@ async function clickButtonByText(labels: string[]): Promise<void> {
     }
   }
   throw new Error(`找不到按钮: ${labels.join("/")}`);
+}
+
+async function openTokenPricingDialog(): Promise<void> {
+  await clickButtonByText(["Customize pricing", "自定义价格"]);
+  await browser.waitUntil(() => $('[data-testid="token-pricing-dialog"]').isExisting(), {
+    timeout: 10_000,
+    timeoutMsg: "自定义价格对话框没有出现",
+  });
+}
+
+async function clickDialogTestId(testId: string): Promise<void> {
+  const selector = `[data-testid="${testId}"]`;
+  await browser.waitUntil(() => $(selector).isExisting(), {
+    timeout: 10_000,
+    timeoutMsg: `对话框元素没有出现: ${testId}`,
+  });
+  await $(selector).click();
+}
+
+async function waitTokenPricingDialogClosed(): Promise<void> {
+  await browser.waitUntil(
+    async () => !(await $('[data-testid="token-pricing-dialog"]').isExisting()),
+    { timeout: 20_000, timeoutMsg: "保存后对话框没有关闭" },
+  );
 }
 
 async function assertPressedButton(labels: string[]): Promise<void> {

@@ -1130,8 +1130,12 @@ export interface AppUsageToolTotalsRow {
 export interface AppUsageModelRow {
   modelId: string | null;
   totalTokens: number;
+  // inputTokens 是总输入；cacheRead/cacheCreation 是 inputTokenDetails 的 breakdown，
+  // 二者之和不超过 inputTokens（与 usage-stats-builder 的命中率口径一致）。
   inputTokens: number;
   outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
   requestCount: number;
 }
 

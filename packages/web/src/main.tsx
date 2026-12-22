@@ -16,6 +16,7 @@ import {
   resolveWebRemoteControlRelayWsUrl,
   matchesWebRemoteControlRoutePath,
   resolveWebRemoteControlWorkspaceKey,
+  DEFAULT_TOKEN_PRICING,
 } from "@zcode/shared";
 /* eslint-disable max-lines -- Web 远程控制启动、错误页和 web 平台桥接暂时集中在入口编排。 */
 import type { ComponentProps } from "react";
@@ -554,6 +555,7 @@ export function createHomeOnlyWebRemoteControlServices(): RootServices {
     get: async () => ({
       recentProjects: [],
       locale: resolveWebRemoteControlScreenLocale(navigator.language),
+      tokenPricing: DEFAULT_TOKEN_PRICING,
     }),
     update: async () => {},
     updateDataBaseDir: async () => {},

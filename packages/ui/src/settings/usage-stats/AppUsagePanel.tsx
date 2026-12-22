@@ -1,11 +1,16 @@
 import { RefreshCcw } from "lucide-react";
-import { Fragment, lazy, useState } from "react";
-import { APP_USAGE_RANGES } from "@zcode/shared";
-import type { AppUsageRange, AppUsageSnapshot } from "@zcode/shared";
+import { Fragment, lazy, useCallback, useState } from "react";
+import { APP_USAGE_RANGES, DEFAULT_TOKEN_PRICING } from "@zcode/shared";
+import type { AppUsageRange, AppUsageSnapshot, TokenPricing } from "@zcode/shared";
 import { Button } from "@/components/ui/button.js";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { useSettings } from "@/hooks/useSettingService.js";
 import { useAppUsageStats } from "@/hooks/useUsageStats.js";
+import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
+import { logger } from "@/logger.js";
+import { AppUsageCostSummaryCard } from "@/settings/usage-stats/AppUsageCostSummaryCard.js";
+import { TokenPricingDialog } from "@/settings/usage-stats/TokenPricingDialog.js";
 import { UsageChartLoadBoundary } from "@/settings/usage-stats/UsageChartLoadBoundary.js";
 import { UsageHeatmap } from "@/settings/usage-stats/UsageHeatmap.js";
 import { UsageStatsErrorNotice } from "@/settings/usage-stats/UsageStatsErrorNotice.js";
@@ -36,6 +41,24 @@ export function AppUsagePanel() {
   const [range, setRange] = useState<AppUsageRange>("7d");
   const { snapshot: lifetimeSnapshot, refresh: refreshLifetime } = useAppUsageStats("all");
   const { snapshot, loading, error, refresh } = useAppUsageStats(range);
+  // SettingsPage 可挂在远端 workspace 的 ServiceProvider 下；token 定价属于本机共享设置，
+  // 读写固定走本机 settingService（与 SettingsPage sharedSettings 同一规则），避免写进远端 setting。
+  const localHostServices = useBaseWorkspaceServices();
+  const { settings: sharedSettings, update: updateSharedSettings } = useSettings({
+    services: localHostServices,
+  });
+  const tokenPricing = sharedSettings?.tokenPricing ?? DEFAULT_TOKEN_PRICING;
+  const [pricingDialogOpen, setPricingDialogOpen] = useState(false);
+  const handleSavePricing = useCallback(
+    (next: TokenPricing) => {
+      setPricingDialogOpen(false);
+      // settingService.update 是浅合并，tokenPricing 为嵌套对象，必须整对象提交。
+      void updateSharedSettings({ tokenPricing: next }).catch((saveError) => {
+        logger.warn("[usage-stats] 保存 token 定价失败", { error: String(saveError) });
+      });
+    },
+    [updateSharedSettings],
+  );
 
   if (loading && !snapshot) {
     return (
@@ -93,6 +116,12 @@ export function AppUsagePanel() {
       </div>
       {error ? <UsageStatsErrorNotice error={error} /> : null}
 
+      <AppUsageCostSummaryCard
+        snapshot={snapshot}
+        pricing={tokenPricing}
+        onCustomize={() => setPricingDialogOpen(true)}
+      />
+
       <UsageChartLoadBoundary
         scope="settings.usage.app-daily-model-chart"
         resetKeys={[snapshot.range, snapshot.generatedAt]}
@@ -109,7 +138,7 @@ export function AppUsagePanel() {
           id: "settings.usage.appUsageLoadingDescription",
         })}
       >
-        <AppUsageModelUsagePieChart snapshot={snapshot} />
+        <AppUsageModelUsagePieChart snapshot={snapshot} pricing={tokenPricing} />
       </UsageChartLoadBoundary>
 
       <div className="flex justify-end">
@@ -126,6 +155,13 @@ export function AppUsagePanel() {
           {intl.formatMessage({ id: "settings.usage.refresh" })}
         </Button>
       </div>
+
+      <TokenPricingDialog
+        open={pricingDialogOpen}
+        pricing={tokenPricing}
+        onOpenChange={setPricingDialogOpen}
+        onSave={handleSavePricing}
+      />
     </div>
   );
 }

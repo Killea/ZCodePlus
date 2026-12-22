@@ -1,4 +1,4 @@
-import type { AppUsageRange } from "@zcode/shared";
+import type { AppUsageRange, TokenPricing } from "@zcode/shared";
 import { Flame } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -36,6 +36,32 @@ export function formatPercent(locale: string, value: number): string {
     style: "percent",
     maximumFractionDigits: value >= 0.1 ? 0 : 1,
   }).format(value);
+}
+
+/**
+ * 把 USD 成本换算成显示币种并格式化（货币符号 + 数值）。
+ * CNY 按 pricing.exchangeRate 换算；大数值用英文 K/M/B 紧凑单位（与 token 口径一致，强制 en-US）。
+ * 成本恒非负；小于 1 时保留至多 4 位小数，避免缓存读取这类极小值被抹成 $0。
+ */
+export function formatUsageCost(usd: number, pricing: TokenPricing): string {
+  if (!Number.isFinite(usd)) {
+    return "--";
+  }
+  const isCny = pricing.currency === "CNY";
+  const rate = isCny && pricing.exchangeRate > 0 ? pricing.exchangeRate : 1;
+  const value = usd * rate;
+  const symbol = isCny ? "¥" : "$";
+  const abs = Math.abs(value);
+  if (abs === 0) {
+    return `${symbol}0`;
+  }
+  const number =
+    abs >= 1000
+      ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(abs)
+      : new Intl.NumberFormat("en-US", {
+          maximumFractionDigits: abs >= 1 ? 2 : 4,
+        }).format(abs);
+  return `${symbol}${number}`;
 }
 
 export function formatDay(locale: string, dateKey: string | null): string {

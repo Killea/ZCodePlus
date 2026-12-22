@@ -425,6 +425,8 @@ export async function queryAppUsage(
          coalesce(sum(computed_total_tokens), 0) as totalTokens,
          coalesce(sum(input_tokens), 0) as inputTokens,
          coalesce(sum(output_tokens), 0) as outputTokens,
+         coalesce(sum(cache_read_input_tokens), 0) as cacheReadTokens,
+         coalesce(sum(cache_creation_input_tokens), 0) as cacheCreationTokens,
          count(*) as requestCount
        from model_usage
        where started_at >= ? and started_at <= ?
@@ -548,6 +550,8 @@ export async function queryAppUsage(
       totalTokens: Number(m.totalTokens),
       inputTokens: Number(m.inputTokens),
       outputTokens: Number(m.outputTokens),
+      cacheReadTokens: Number(m.cacheReadTokens),
+      cacheCreationTokens: Number(m.cacheCreationTokens),
       requestCount: Number(m.requestCount),
     })),
     tools: tools.map((t) => ({

@@ -58,8 +58,24 @@ describe("buildAppUsageSnapshot", () => {
     };
     result.toolTotals = { toolCallCount: 20, toolErrorCount: 5 };
     result.models = [
-      { modelId: "a", totalTokens: 800, inputTokens: 640, outputTokens: 160, requestCount: 8 },
-      { modelId: "b", totalTokens: 200, inputTokens: 160, outputTokens: 40, requestCount: 2 },
+      {
+        modelId: "a",
+        totalTokens: 800,
+        inputTokens: 640,
+        outputTokens: 160,
+        cacheReadTokens: 480,
+        cacheCreationTokens: 80,
+        requestCount: 8,
+      },
+      {
+        modelId: "b",
+        totalTokens: 200,
+        inputTokens: 160,
+        outputTokens: 40,
+        cacheReadTokens: 120,
+        cacheCreationTokens: 20,
+        requestCount: 2,
+      },
     ];
     result.tools = [
       { toolName: "Read", callCount: 12, errorCount: 2, avgDurationMs: 50 },
@@ -110,6 +126,9 @@ describe("buildAppUsageSnapshot", () => {
     expect(lastDay?.models.length).toBe(2);
 
     expect(snapshot.models[0].share).toBeCloseTo(0.8, 5);
+    // 每模型 cache breakdown 透传，供成本估算按缓存命中拆分
+    expect(snapshot.models[0].cacheReadTokens).toBe(480);
+    expect(snapshot.models[0].cacheCreationTokens).toBe(80);
     expect(snapshot.tools[0].errorRate).toBeCloseTo(2 / 12, 5);
   });
 

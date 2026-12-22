@@ -1,4 +1,10 @@
-import type { AppUsageSnapshot } from "@zcode/shared";
+import {
+  estimateModelCost,
+  estimateUsageCost,
+  type AppUsageSnapshot,
+  type ModelCostEstimate,
+  type TokenPricing,
+} from "@zcode/shared";
 import type { ChartConfig } from "@/components/ui/chart.js";
 import { getAppUsageModelChartColor } from "@/settings/usage-stats/appUsageChartPalette.js";
 
@@ -14,6 +20,8 @@ export interface AppUsageModelPieSlice {
   color: string;
   totalTokens: number;
   share: number;
+  /** 该分区成本估算（USD + 明细 token）；「其他模型」为合并分区各模型求和。 */
+  cost: ModelCostEstimate;
 }
 
 function resolvePieModelLabel(intl: UsageIntl, modelId: string | null): string {
@@ -23,9 +31,11 @@ function resolvePieModelLabel(intl: UsageIntl, modelId: string | null): string {
 export function buildAppUsageModelPieChartViewModel({
   intl,
   snapshot,
+  pricing,
 }: {
   intl: UsageIntl;
   snapshot: AppUsageSnapshot;
+  pricing: TokenPricing;
 }) {
   const positiveModels = snapshot.models.filter((model) => model.totalTokens > 0);
   const totalModelTokens = positiveModels.reduce((sum, model) => sum + model.totalTokens, 0);
@@ -39,6 +49,7 @@ export function buildAppUsageModelPieChartViewModel({
     color: getAppUsageModelChartColor(index),
     totalTokens: model.totalTokens,
     share: totalModelTokens > 0 ? model.totalTokens / totalModelTokens : 0,
+    cost: estimateModelCost(model, pricing),
   }));
 
   const otherModels = shouldMergeOther ? positiveModels.slice(modelSliceLimit) : [];
@@ -52,6 +63,7 @@ export function buildAppUsageModelPieChartViewModel({
             color: getAppUsageModelChartColor(modelSliceLimit),
             totalTokens: otherTotalTokens,
             share: totalModelTokens > 0 ? otherTotalTokens / totalModelTokens : 0,
+            cost: estimateUsageCost(otherModels, pricing),
           },
         ]
       : [];
@@ -68,5 +80,6 @@ export function buildAppUsageModelPieChartViewModel({
     chartConfig,
     chartData,
     totalModelTokens,
+    totalCost: estimateUsageCost(positiveModels, pricing),
   };
 }

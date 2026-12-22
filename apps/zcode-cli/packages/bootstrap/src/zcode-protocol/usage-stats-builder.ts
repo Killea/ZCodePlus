@@ -190,6 +190,8 @@ export function buildAppUsageSnapshot(
     totalTokens: m.totalTokens,
     inputTokens: m.inputTokens,
     outputTokens: m.outputTokens,
+    cacheReadTokens: m.cacheReadTokens,
+    cacheCreationTokens: m.cacheCreationTokens,
     requestCount: m.requestCount,
     share: totalModelTokens > 0 ? m.totalTokens / totalModelTokens : 0,
   }));

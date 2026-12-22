@@ -260,8 +260,11 @@ export const appUsageDailyModelUsageSchema = z.object({
 export const appUsageModelUsageSchema = z.object({
   modelId: z.string().nullable(),
   totalTokens: z.number(),
+  // inputTokens 是总输入；cacheRead/cacheCreation 是其 breakdown（成本估算按缓存命中拆分用）。
   inputTokens: z.number(),
   outputTokens: z.number(),
+  cacheReadTokens: z.number(),
+  cacheCreationTokens: z.number(),
   requestCount: z.number(),
   share: z.number(),
 });
@@ -495,4 +498,152 @@ export interface UsageStatsModelUsage {
   sessionCount: number;
   messageCount: number;
   share: number;
+}
+
+// ── 成本估算价格配置（模型用量折合价格）──────────────────────────────
+// v1 所有模型统一套用一套全局价，不做按模型覆盖。
+// spec：docs/ui/settings-usage-stats.md「成本估算（token 折合价格）」。
+
+/** 价格模式：offPeak=空闲价（DeepSeek 参考默认）；unified=统一价（不做空闲优惠，取高峰档）。 */
+export const TOKEN_PRICE_MODES = ["offPeak", "unified"] as const;
+export type TokenPriceMode = (typeof TOKEN_PRICE_MODES)[number];
+
+/** 显示币种。价格以 USD 为基准存储；CNY 按 exchangeRate 换算展示。 */
+export const TOKEN_PRICING_CURRENCIES = ["USD", "CNY"] as const;
+export type TokenPricingCurrency = (typeof TOKEN_PRICING_CURRENCIES)[number];
+
+/**
+ * 每百万 tokens 单价（USD 基准）。
+ * input=读取（缓存未命中输入；缓存写入按输入价并入），output=生成，cacheRead=缓存读取（命中）。
+ */
+export const tokenPriceTierSchema = z.object({
+  input: z.number().nonnegative(),
+  output: z.number().nonnegative(),
+  cacheRead: z.number().nonnegative(),
+});
+export type TokenPriceTier = z.infer<typeof tokenPriceTierSchema>;
+
+/**
+ * DeepSeek Flash 参考默认价（USD / 百万 tokens，来源 api-docs.deepseek.com，2026-12 核实）。
+ * 空闲价 = 高峰价 × 0.5；统一价取高峰档。用户可在设置里改。
+ */
+export const DEFAULT_TOKEN_PRICING_OFF_PEAK: TokenPriceTier = {
+  input: 0.15,
+  output: 0.6,
+  cacheRead: 0.003,
+};
+export const DEFAULT_TOKEN_PRICING_UNIFIED: TokenPriceTier = {
+  input: 0.3,
+  output: 1.2,
+  cacheRead: 0.006,
+};
+
+/** USD→CNY 默认汇率（当前市场汇率近似，用户可改，存本机）。 */
+export const DEFAULT_TOKEN_PRICING_EXCHANGE_RATE = 7.2;
+
+export const tokenPricingSchema = z.object({
+  priceMode: z.enum(TOKEN_PRICE_MODES).default("offPeak"),
+  currency: z.enum(TOKEN_PRICING_CURRENCIES).default("USD"),
+  exchangeRate: z.number().positive().default(DEFAULT_TOKEN_PRICING_EXCHANGE_RATE),
+  offPeak: tokenPriceTierSchema.default(DEFAULT_TOKEN_PRICING_OFF_PEAK),
+  unified: tokenPriceTierSchema.default(DEFAULT_TOKEN_PRICING_UNIFIED),
+});
+export type TokenPricing = z.infer<typeof tokenPricingSchema>;
+
+/** 缺省价格（DeepSeek Flash 参考）；settingService defaultSettings 与「恢复默认」共用。 */
+export const DEFAULT_TOKEN_PRICING: TokenPricing = {
+  priceMode: "offPeak",
+  currency: "USD",
+  exchangeRate: DEFAULT_TOKEN_PRICING_EXCHANGE_RATE,
+  offPeak: { ...DEFAULT_TOKEN_PRICING_OFF_PEAK },
+  unified: { ...DEFAULT_TOKEN_PRICING_UNIFIED },
+};
+
+/** 按 priceMode 取当前生效的单价档位（成本估算用）。 */
+export function resolveTokenPriceTier(pricing: TokenPricing): TokenPriceTier {
+  return pricing.priceMode === "offPeak" ? pricing.offPeak : pricing.unified;
+}
+
+/** 每模型成本估算的 token 计数输入；AppUsageModelUsage 结构化兼容（只需这三项）。 */
+export interface TokenUsageCounts {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+}
+
+/** 单模型成本估算结果（USD 基准，未换算显示币种）。 */
+export interface ModelCostEstimate {
+  /** 读取（非缓存命中输入，含缓存写入按输入价并入）成本，USD。 */
+  input: number;
+  /** 生成（输出，已含 reasoning）成本，USD。 */
+  output: number;
+  /** 缓存读取（命中）成本，USD。 */
+  cacheRead: number;
+  /** 总成本，USD。 */
+  total: number;
+  /** 明细 token 数（展示用）：非命中输入 / 输出 / 缓存命中。 */
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+}
+
+/**
+ * 按价格配置估算单个模型的 token 成本（USD / 百万 tokens 单价）。
+ *
+ * 口径（与 usage-stats-builder 一致）：
+ * - inputTokens 是总输入，cacheRead/cacheCreation 是其 breakdown；非命中输入 = inputTokens - cacheReadTokens，
+ *   按读取价计（DeepSeek 无独立缓存写入价，cacheCreation 并入读取价）。
+ * - outputTokens 已含 reasoning（outputTokenDetails breakdown），不再单独加 reasoningTokens。
+ * - 价格单位为「美元 / 百万 tokens」，故除以 1e6。
+ */
+export function estimateModelCost(
+  usage: TokenUsageCounts,
+  pricing: TokenPricing,
+): ModelCostEstimate {
+  const tier = resolveTokenPriceTier(pricing);
+  const cacheReadTokens = Math.max(0, usage.cacheReadTokens);
+  const inputTokens = Math.max(0, usage.inputTokens - cacheReadTokens);
+  const outputTokens = Math.max(0, usage.outputTokens);
+  const input = (inputTokens * tier.input) / 1_000_000;
+  const output = (outputTokens * tier.output) / 1_000_000;
+  const cacheRead = (cacheReadTokens * tier.cacheRead) / 1_000_000;
+  return {
+    input,
+    output,
+    cacheRead,
+    total: input + output + cacheRead,
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+  };
+}
+
+/** 一组 token 用量的聚合成本估算（饼图「其他模型」合并分区、成本摘要卡总量共用）。 */
+export function estimateUsageCost(
+  usages: readonly TokenUsageCounts[],
+  pricing: TokenPricing,
+): ModelCostEstimate {
+  const zero: ModelCostEstimate = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    total: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+  };
+  // 显式泛型：ModelCostEstimate 结构上可赋给 TokenUsageCounts（超集），
+  // 不标注时 TS 会选中非泛型 reduce 重载，把 acc 推成 TokenUsageCounts 而丢成本字段。
+  return usages.reduce<ModelCostEstimate>((acc, usage) => {
+    const estimate = estimateModelCost(usage, pricing);
+    return {
+      input: acc.input + estimate.input,
+      output: acc.output + estimate.output,
+      cacheRead: acc.cacheRead + estimate.cacheRead,
+      total: acc.total + estimate.total,
+      inputTokens: acc.inputTokens + estimate.inputTokens,
+      outputTokens: acc.outputTokens + estimate.outputTokens,
+      cacheReadTokens: acc.cacheReadTokens + estimate.cacheReadTokens,
+    };
+  }, zero);
 }

@@ -9,6 +9,7 @@ import type { EmbeddedBrowserViewportPreference } from "./browser-use/command-me
 import type { ZCodeDefaultSessionMode } from "./execution-state.js";
 import type { BrowserUseDefaultBrowser } from "./browser-use/backend.js";
 import type { AppToolSearchMode } from "./app-runtime-preferences.js";
+import type { TokenPricing } from "./usage-stats.js";
 
 // ── Domain types ──
 
@@ -386,6 +387,8 @@ export interface AppSettings {
   toolSearchMode?: AppToolSearchMode;
   /** token 预算提醒；新建或冷恢复时读取，已有 Runtime 保持原值。默认关闭。 */
   totalTokensReminderEnabled?: boolean;
+  /** 模型用量成本估算价格配置（存本机）；schema 有 default，parse 后必存在，缺省套用 DeepSeek Flash 参考价。见 usage-stats.ts。 */
+  tokenPricing: TokenPricing;
   /** Agent 是否总在后台运行；新建或冷恢复时读取，已有 Runtime 保持原值。默认开启。 */
   agentAlwaysBackgroundEnabled?: boolean;
   /** 新建或冷恢复 Session 是否启用 Memory；默认关闭。 */

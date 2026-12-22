@@ -35,6 +35,7 @@ App Usage、个人/团队 Coding Plan、访问刷新、Context/Footer/Provider S
 | US-AU-03 range isolation | seed 超过 30 天的数据                                            | 切换 7d / 30d                     | 全量摘要和 52 周 activity 不变；趋势与模型分布只展示当前 range                     | formal-green |
 | US-AU-04 activity modes  | seed 稀疏日期、跨月、零值周                                      | 切换每日/每周/累计并 hover        | 周日起始、52 周、月份标签、列高亮、两行 tooltip 与累计单调性正确                   | formal-green |
 | US-AU-05 chart extremes  | seed 7 个以上模型、未知模型和极端 token                          | 查看趋势与模型饼图                | 空日期补零、首尾轴不裁切、Top 模型与“其他模型”聚合正确                             | formal-green |
+| US-AU-06 cost estimation | seed usage facts（同 US-AU-02 fixture）                          | 打开 App Usage 查看成本估算卡；自定义价格对话框切换价格模式/币种并保存；恢复默认 | 摘要卡显示 DeepSeek Flash 参考价说明与 $ 金额；切统一价后说明变自定义估算；切 CNY 后金额用 ¥；恢复默认后回参考价与 $ | formal-green |
 
 ## Coding Plan 数据与来源
 
