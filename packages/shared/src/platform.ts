@@ -986,6 +986,22 @@ export interface IPlatformService {
   /** 查询当前窗口 Web 远程控制状态 */
   getWebRemoteControlStatus(): Promise<WebRemoteControlStatus>;
 
+  /** 为当前 workspace 开启局域网远程控制（离线扫码直连，与中继互斥） */
+  startLanRemoteControl?(
+    context: import("./lan-remote-control/index.js").LanRemoteControlContext,
+  ): Promise<import("./lan-remote-control/index.js").LanRemoteControlStartResult>;
+
+  /** 关闭当前窗口的局域网远程控制 */
+  stopLanRemoteControl?(): Promise<void>;
+
+  /** 查询当前窗口局域网远程控制状态 */
+  getLanRemoteControlStatus?(): Promise<
+    import("./lan-remote-control/index.js").LanRemoteControlStatus
+  >;
+
+  /** 刷新局域网远程控制二维码：旧链接立即失效，手机需重新扫码 */
+  refreshLanRemoteControlQr?(): Promise<void>;
+
   /** 桌面 OAuth 会话通知；main 独立重读凭据后决定是否恢复远控。 */
   notifyWebRemoteControlAuthStateChanged?(change: WebRemoteControlAuthStateChange): void;
 

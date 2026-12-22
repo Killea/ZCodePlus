@@ -10,6 +10,7 @@ import "core-js/stable/object/group-by";
 import { createWebPlatform } from "#src/platform/index.js";
 import { mobilePluginDiscoveryTelemetrySchema } from "@zcode/shared";
 import {
+  parseLanRemoteControlQrParams,
   sessionCreateTelemetrySchema,
   WEB_REMOTE_CONTROL_WORKSPACE_RECONNECT_TIMEOUT_MS,
   createWebRemoteControlConnectionRecoveryTimeoutFailure,
@@ -845,7 +846,7 @@ function renderWebRemoteControlLoading(
 }
 
 async function bootstrapExternalRelayWebRemoteControl(
-  connection: WebRemoteControlEntryConnection,
+  connection: WebRemoteControlEntryConnection & { chooseOtherDevice?(): void },
 ): Promise<void> {
   if (connection.signal.aborted) return;
   const { params: relayParams, getToken } = connection;
@@ -863,7 +864,10 @@ async function bootstrapExternalRelayWebRemoteControl(
     deviceName: relayParams.deviceName,
     devicePlatform: connectingDevice.platform,
     chooseOtherDevice: () => {
-      if (!connection.signal.aborted) void remoteEntry.chooseOtherDevice();
+      if (connection.signal.aborted) return;
+      // LAN 没有 relay 设备列表；由 admission 注入“重新扫码”行为，relay 保持原实现。
+      if (connection.chooseOtherDevice) connection.chooseOtherDevice();
+      else void remoteEntry.chooseOtherDevice();
     },
   };
 
@@ -1836,6 +1840,41 @@ async function bootstrapExternalRelayWebRemoteControl(
   transport.start();
 }
 
+/**
+ * LAN 直连 admission：扫码链接自带 lan=1&sid&lt 时完全绕过 OAuth/设备列表，
+ * getToken 直接返回 QR 中的配对 token（扫码即连、会话期内有效，见
+ * docs/web-remote-control/lan-remote-control.md §1）。transport/bootstrap/bridge
+ * 与 relay 路径同一套实现，WS 地址由同源 origin 推导，天然指向桌面 LAN server。
+ */
+function bootstrapLanWebRemoteControl(): void {
+  const params = parseLanRemoteControlQrParams(new URLSearchParams(window.location.search));
+  if (!params) {
+    renderWebRemoteControlFailure(toWebRemoteControlFailure("invalid-mobile-connection"));
+    return;
+  }
+  const controller = new AbortController();
+  void bootstrapExternalRelayWebRemoteControl({
+    params: {
+      deviceSid: params.deviceSid,
+      deviceMid: params.deviceMid,
+      deviceName: params.deviceName,
+      appVersion: params.appVersion,
+    },
+    signal: controller.signal,
+    getToken: async () => params.token,
+    onPaired: () => {},
+    onFailure: (failure) => renderWebRemoteControlFailure(failure),
+    // LAN 只有当前电脑一台设备；"选择其他设备"替换为重新扫码指引。
+    chooseOtherDevice: () =>
+      renderWebRemoteControlFailure(
+        toWebRemoteControlFailure(
+          "invalid-mobile-connection",
+          "This device is only available over the current LAN link. Scan the QR code on your computer again.",
+        ),
+      ),
+  });
+}
+
 async function bootstrapWebApp() {
   const params = new URLSearchParams(window.location.search);
   if (isWebRemoteControlRoute() || isWebRemoteControlOAuthCallback(new URL(window.location.href))) {
@@ -1852,6 +1891,10 @@ async function bootstrapWebApp() {
   }
 
   if (isWebRemoteControlRoute()) {
+    if (new URLSearchParams(window.location.search).get("lan") === "1") {
+      bootstrapLanWebRemoteControl();
+      return;
+    }
     await remoteEntry.start();
     return;
   }

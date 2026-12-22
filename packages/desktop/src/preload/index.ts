@@ -351,6 +351,13 @@ contextBridge.exposeInMainWorld("zcode", {
   stopWebRemoteControl: (): Promise<void> =>
     ipcRenderer.invoke(PlatformChannels.StopWebRemoteControl),
   getWebRemoteControlStatus: () => ipcRenderer.invoke(PlatformChannels.GetWebRemoteControlStatus),
+  startLanRemoteControl: (context: WebRemoteControlContext) =>
+    ipcRenderer.invoke(PlatformChannels.StartLanRemoteControl, context),
+  stopLanRemoteControl: (): Promise<void> =>
+    ipcRenderer.invoke(PlatformChannels.StopLanRemoteControl),
+  getLanRemoteControlStatus: () => ipcRenderer.invoke(PlatformChannels.GetLanRemoteControlStatus),
+  refreshLanRemoteControlQr: (): Promise<void> =>
+    ipcRenderer.invoke(PlatformChannels.RefreshLanRemoteControlQr),
   onWebRemoteControlStatusChanged: (
     callback: (status: WebRemoteControlStatus) => void,
   ): (() => void) => {

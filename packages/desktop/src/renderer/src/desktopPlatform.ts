@@ -67,6 +67,10 @@ export function createDesktopPlatform(options: {
     startWebRemoteControl: (context) => window.zcode.startWebRemoteControl(context),
     stopWebRemoteControl: () => window.zcode.stopWebRemoteControl(),
     getWebRemoteControlStatus: () => window.zcode.getWebRemoteControlStatus(),
+    startLanRemoteControl: (context) => window.zcode.startLanRemoteControl(context),
+    stopLanRemoteControl: () => window.zcode.stopLanRemoteControl(),
+    getLanRemoteControlStatus: () => window.zcode.getLanRemoteControlStatus(),
+    refreshLanRemoteControlQr: () => window.zcode.refreshLanRemoteControlQr(),
     onWebRemoteControlStatusChanged: (handler) =>
       window.zcode.onWebRemoteControlStatusChanged?.(handler) ?? (() => {}),
     disposeRemoteSession: (sessionId) => window.zcode.disposeRemoteSession(sessionId),

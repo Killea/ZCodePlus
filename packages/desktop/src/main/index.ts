@@ -1260,6 +1260,12 @@ const webRemoteControlManager = createWebRemoteControlManager({
     overrideUrl: webRemoteControlRelayWsEnvOverride,
   }),
   mobileRemoteControlUrl: webRemoteControlUrlEnvOverride || defaultZCodeEndpointUrls.remoteUrl,
+  // LAN 远控静态资源：打包态读 resources/remote-web；dev 直接读 packages/web/dist（需先构建一次 web）。
+  lanStaticRoot:
+    process.env.ZCODE_LAN_REMOTE_WEB_ROOT?.trim() ||
+    (app.isPackaged
+      ? join(process.resourcesPath, "remote-web")
+      : resolve(import.meta.dirname, "../../../web/dist")),
   // 远控通知轮询在模块加载时就启动，界面语言确定前不带语言头（不拿默认中文冒充）。
   getClientLanguage: resolveKnownApplicationLocale,
   deviceMid,

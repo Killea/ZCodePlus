@@ -634,6 +634,40 @@ modules:
       - app
       - adapters
       - ui
+  # desktop-lan-remote-control：LAN 直连远控（本地虚拟 relay + transport 适配器）
+  - id: desktop-lan-remote-control
+    roots:
+      - packages/desktop/src/main/lan-remote-control
+    managed: true
+    requires:
+      - client
+      - desktop
+      - desktop-web-remote-relay
+      - shared
+      - web-remote-relay
+    publicEntrypoints:
+      - packages/desktop/src/main/lan-remote-control/index.ts
+    layers:
+      adapters: .
+    owner: remote
+  # lan-remote-control-contract：LAN 远控共享契约（QR/状态/IPC 类型）
+  - id: lan-remote-control-contract
+    roots: [packages/shared/src/lan-remote-control]
+    managed: true
+    requires: [shared]
+    publicEntrypoints:
+      - packages/shared/src/lan-remote-control/index.ts
+    layers: {contract: .}
+    owner: remote
+  # lan-remote-control-ui：LAN 远控弹窗与侧栏入口
+  - id: lan-remote-control-ui
+    roots: [packages/ui/src/lan-remote-control]
+    managed: true
+    requires: [lan-remote-control-contract, shared, ui]
+    publicEntrypoints:
+      - packages/ui/src/lan-remote-control/index.ts
+    layers: {ui: .}
+    owner: remote
   # mobile-ui：由 architecture:adopt 登记
   - id: mobile-ui
     roots:

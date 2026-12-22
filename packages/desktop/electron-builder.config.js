@@ -525,9 +525,7 @@ function assertPackagedRendererBundle(context) {
   // renderer 入口页缺失时窗口会加载 index.html 直接 ERR_FILE_NOT_FOUND，表现为"进程都活着但界面空白"。
   // 2026-10-26 Windows 构建曾把 vite 尚未写完的半成品 out/ 打进 asar（见 docs/asar-renderer-integrity-guard.md），
   // 缺陷只能等用户装完才发现。afterPack 在 asar 定稿后强制校验含 renderer 入口页，缺失即打包失败。
-  assertRendererEntryPagePresent(
-    runAsarCommandAndReadStdout(["list", "--is-pack", appAsarPath]),
-  );
+  assertRendererEntryPagePresent(runAsarCommandAndReadStdout(["list", "--is-pack", appAsarPath]));
 }
 
 function assertPackagedNodePtyPrebuild(context) {
@@ -945,6 +943,13 @@ export default {
       // 本地 Overlay 与远端 Release 并存；随包同行后 Host 快照层叠加，物化时同步到 Agent 的 Active 目录。
       from: resolve(workspaceRoot, "config/provider/zcode-local-overlay.json"),
       to: "config/provider/zcode-local-overlay.json",
+    },
+    {
+      // LAN 远控手机页面：packages/web 的 Vite 产物（sourcemap 不进包也不服务）。
+      // 由 prepare:remote-web-assets 保证存在；缺失时 electron-builder 直接失败，避免漏包静默上线。
+      from: resolve(workspaceRoot, "packages/web/dist"),
+      to: "remote-web",
+      filter: ["**/*", "!**/*.map"],
     },
     {
       // 应用图标：打包后放入 resources 目录，主进程通过 process.resourcesPath 加载

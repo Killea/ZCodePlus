@@ -24,6 +24,13 @@ export interface WebRemoteControlIpcManager {
     context: WebRemoteControlContext,
     authorization: WebRemoteControlStartAuthorization,
   ) => Promise<WebRemoteControlStartResult>;
+  startLanAuthorized: (
+    windowId: number,
+    context: WebRemoteControlContext,
+    authorization: WebRemoteControlStartAuthorization,
+  ) => Promise<import("@zcode/shared").LanRemoteControlStartResult>;
+  refreshLanQr(windowId: number): void;
+  getLanStatus(windowId: number): import("@zcode/shared").LanRemoteControlStatus;
   notifyAuthStateChanged(windowId: number, change: WebRemoteControlAuthStateChange): Promise<void>;
   stop(windowId: number): Promise<void>;
   getStatus(windowId: number): WebRemoteControlStatus;
@@ -136,5 +143,34 @@ export function registerWebRemoteControlIpcHandlers(
     return win
       ? dependencies.webRemoteControlManager.getStatus(win.id)
       : { status: "idle" as const };
+  });
+
+  // LAN 直连与中继共用同一票据授权与窗口绑定校验；manager 内部按 kind 互斥替换。
+  ipcMain.handle(
+    PlatformChannels.StartLanRemoteControl,
+    async (event, context: WebRemoteControlContext) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win) throw new Error("未找到当前窗口，无法开启局域网远程控制");
+      const manager = dependencies.webRemoteControlManager;
+      const authorization = manager.authorizeStart(win.id, context);
+      return manager.startLanAuthorized(win.id, context, authorization);
+    },
+  );
+
+  ipcMain.handle(PlatformChannels.StopLanRemoteControl, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) await dependencies.webRemoteControlManager.stop(win.id);
+  });
+
+  ipcMain.handle(PlatformChannels.GetLanRemoteControlStatus, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return win
+      ? dependencies.webRemoteControlManager.getLanStatus(win.id)
+      : { status: "idle" as const };
+  });
+
+  ipcMain.handle(PlatformChannels.RefreshLanRemoteControlQr, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) dependencies.webRemoteControlManager.refreshLanQr(win.id);
   });
 }

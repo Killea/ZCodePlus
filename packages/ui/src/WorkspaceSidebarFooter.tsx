@@ -51,6 +51,7 @@ import { useZCodeStore } from "@/store/StoreProvider.js";
 import { normalizeInterfaceMode } from "@/lib/interfaceMode.js";
 import type { Theme } from "@/useTheme.js";
 import { WorkspaceWebRemoteControlTrigger } from "@/WorkspaceWebRemoteControlTrigger.js";
+import { WorkspaceLanRemoteControlTrigger } from "@/lan-remote-control/WorkspaceLanRemoteControlTrigger.js";
 import {
   WorkspaceSidebarFooterPlanBadge,
   WorkspaceSidebarFooterUsageSummaryContent,
@@ -464,13 +465,21 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
         </DropdownMenu>
         <div className="flex shrink-0 items-center gap-1.5">
           {isDesktop && workspacePath ? (
-            <WorkspaceWebRemoteControlTrigger
-              workspacePath={workspacePath}
-              workspaceIdentity={workspaceIdentity}
-              remoteSessionId={workspaceRemoteSessionId}
-              initialTaskId={activeTaskId ?? undefined}
-              compact
-            />
+            <>
+              <WorkspaceWebRemoteControlTrigger
+                workspacePath={workspacePath}
+                workspaceIdentity={workspaceIdentity}
+                remoteSessionId={workspaceRemoteSessionId}
+                initialTaskId={activeTaskId ?? undefined}
+                compact
+              />
+              <WorkspaceLanRemoteControlTrigger
+                workspacePath={workspacePath}
+                workspaceIdentity={workspaceIdentity}
+                remoteSessionId={workspaceRemoteSessionId}
+                initialTaskId={activeTaskId ?? undefined}
+              />
+            </>
           ) : null}
           <ControlHintTooltip title={settingsButtonLabel}>
             <Button

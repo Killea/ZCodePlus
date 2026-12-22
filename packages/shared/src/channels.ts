@@ -292,6 +292,14 @@ export const PlatformChannels = {
   GetWebRemoteControlStatus: "zcode:get-web-remote-control-status",
   /** Renderer → Main：OAuth 会话变化通知，不携带凭据 */
   WebRemoteControlAuthStateChanged: "zcode:web-remote-control-auth-state-changed",
+  /** 为当前 workspace 开启局域网远程控制 */
+  StartLanRemoteControl: "zcode:start-lan-remote-control",
+  /** 关闭当前窗口的局域网远程控制 */
+  StopLanRemoteControl: "zcode:stop-lan-remote-control",
+  /** 查询当前窗口的局域网远程控制状态 */
+  GetLanRemoteControlStatus: "zcode:get-lan-remote-control-status",
+  /** 刷新局域网远程控制二维码（旧链接立即失效） */
+  RefreshLanRemoteControlQr: "zcode:refresh-lan-remote-control-qr",
   /** Main → Renderer：当前窗口 Web 远程控制状态变化 */
   WebRemoteControlStatusChanged: "zcode:web-remote-control-status-changed",
   /** 释放当前窗口里的远程 session */
@@ -1016,6 +1024,22 @@ export interface PlatformChannelMap {
   [PlatformChannels.GetWebRemoteControlStatus]: {
     request: void;
     response: WebRemoteControlStatus;
+  };
+  [PlatformChannels.StartLanRemoteControl]: {
+    request: WebRemoteControlContext;
+    response: import("./lan-remote-control/index.js").LanRemoteControlStartResult;
+  };
+  [PlatformChannels.StopLanRemoteControl]: {
+    request: void;
+    response: void;
+  };
+  [PlatformChannels.GetLanRemoteControlStatus]: {
+    request: void;
+    response: import("./lan-remote-control/index.js").LanRemoteControlStatus;
+  };
+  [PlatformChannels.RefreshLanRemoteControlQr]: {
+    request: void;
+    response: void;
   };
   [PlatformChannels.WebRemoteControlStatusChanged]: {
     request: WebRemoteControlStatus;

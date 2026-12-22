@@ -45,6 +45,12 @@ import {
   type RemoteUsageRemoteKind,
   type TelemetryEventPayload,
   measureWebRemoteControlRpcRelayEnvelopeBytes,
+  buildLanRemoteControlQrUrl,
+  LAN_REMOTE_CONTROL_PAGE_PATH,
+  type LanRemoteControlStatus,
+  type LanRemoteControlStartResult,
+  type LanRemoteControlSession,
+  type LanRemoteControlAddress,
 } from "@zcode/shared";
 import { WebRemoteControlV2ConnectionError } from "@zcode/shared/web-remote-relay";
 import {
@@ -63,6 +69,11 @@ import {
   type MobileLogSink,
 } from "#src/main/web-remote-relay/index.js";
 import type { WebRemoteControlDeviceStorage } from "#src/main/web-remote-relay/index.js";
+import {
+  LanDeviceTransport,
+  createLanRemoteControlSession,
+  listLanAddresses,
+} from "#src/main/lan-remote-control/index.js";
 
 import type { WebRemoteControlFeatureGate } from "./webRemoteControlFeatureGate.js";
 import {
@@ -144,6 +155,13 @@ interface WindowControlRuntime {
   connectUrl: string;
   qrUrl: string;
   transport: WebRemoteControlDeviceTransportLike;
+  /** relay=外部中继；lan=局域网直连。两条路径互斥，share 同一 runtime 形状与路由闭包。 */
+  kind: "relay" | "lan";
+  lan?: {
+    session: LanRemoteControlSession;
+    port: number;
+    addresses: LanRemoteControlAddress[];
+  };
   mobileConnected: boolean;
   hasEverPaired: boolean;
   hasObservedSendReadyForPairing: boolean;
@@ -227,6 +245,8 @@ interface WebRemoteControlManagerDependencies {
   createDeviceTransport?: (
     options: WebRemoteControlDeviceTransportOptions,
   ) => WebRemoteControlDeviceTransportLike;
+  /** LAN 远控静态资源根目录（packaged=resources/remote-web，dev=packages/web/dist）；空则 LAN 不可用。 */
+  lanStaticRoot?: string;
   /** 手机实时日志（mobile-log）落盘；未注入时直接丢弃。 */
   mobileLogSink?: Pick<MobileLogSink, "append">;
   /** 手机日志拉取单片超时（单测注入）。 */
@@ -729,6 +749,8 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
   }
 
   function emitRuntimeStatus(runtime: WindowControlRuntime): void {
+    // LAN 会话不属于中继状态通道；relay dialog/trigger 轮询 getStatus 时也按 idle 处理（互斥语义）。
+    if (runtime.kind === "lan") return;
     dependencies.onStatusChanged?.(runtime.windowId, buildRuntimeStatus(runtime));
   }
 
@@ -1808,6 +1830,22 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
     });
   }
 
+  function rebuildQrForRuntime(runtime: WindowControlRuntime): void {
+    const lan = runtime.lan;
+    if (!lan?.port) return;
+    const primary = lan.addresses.find((item) => item.primary) ?? lan.addresses[0];
+    if (!primary) return;
+    const url = buildLanRemoteControlQrUrl({
+      baseUrl: `http://${primary.address}:${lan.port}${LAN_REMOTE_CONTROL_PAGE_PATH}`,
+      deviceSid: lan.session.sid,
+      token: lan.session.token,
+      deviceMid: dependencies.deviceMid,
+      deviceName: dependencies.deviceName,
+      appVersion: dependencies.appVersion,
+    });
+    runtime.qrUrl = runtime.connectUrl = url;
+  }
+
   return {
     startNotifications: () => notificationConnection.start(),
     refreshNotifications: () => notificationConnection.refresh(),
@@ -2008,6 +2046,7 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
             connectUrl: "",
             qrUrl: "",
             transport,
+            kind: "relay" as const,
             mobileConnected: false,
             hasEverPaired: false,
             hasObservedSendReadyForPairing: false,
@@ -2044,6 +2083,211 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
       }
     },
 
+    async startLanAuthorized(
+      windowId: number,
+      context: WebRemoteControlContext,
+      authorization: WebRemoteControlStartAuthorization,
+    ): Promise<LanRemoteControlStartResult> {
+      consumeStartAuthorization(windowId, context, authorization);
+      return this.startLan(windowId, context);
+    },
+
+    /**
+     * LAN 直连启动：与 relay 互斥（stopWindowRuntime 先释放现有会话），复用同一 runtime 形状、
+     * routePayload/bridge/terminal-owner 闭包与 replayable attachment；不经过登录/注册/startup-restore。
+     */
+    async startLan(
+      windowId: number,
+      context: WebRemoteControlContext,
+    ): Promise<LanRemoteControlStartResult> {
+      clearStartAuthorizationsForWindow(windowId);
+      dependencies.featureGate.assertEnabled();
+      startupRestoreClaimed = true;
+      const stopped = stopWindowRuntime(windowId, "lan-replace");
+      const controller = new AbortController();
+      windowLifecycles.set(windowId, { controller });
+      const signal = controller.signal;
+      await stopped;
+      signal.throwIfAborted();
+      const staticRoot = dependencies.lanStaticRoot?.trim();
+      if (!staticRoot) {
+        throw new Error("LAN remote control static assets are unavailable");
+      }
+      const session = createLanRemoteControlSession();
+      let runtime!: WindowControlRuntime;
+      const rebuildQr = () => {
+        const lan = runtime?.lan;
+        if (!lan?.port) return;
+        lan.addresses = listLanAddresses();
+        const primary = lan.addresses.find((item) => item.primary) ?? lan.addresses[0];
+        if (!primary) return;
+        const url = buildLanRemoteControlQrUrl({
+          baseUrl: `http://${primary.address}:${lan.port}${LAN_REMOTE_CONTROL_PAGE_PATH}`,
+          deviceSid: lan.session.sid,
+          token: lan.session.token,
+          deviceMid: dependencies.deviceMid,
+          deviceName: dependencies.deviceName,
+          appVersion: dependencies.appVersion,
+        });
+        runtime.qrUrl = runtime.connectUrl = url;
+      };
+      const readyPromise = new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const finish = (error?: Error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          signal.removeEventListener("abort", aborted);
+          if (error) reject(error);
+          else resolve();
+        };
+        const aborted = () => finish(new Error("LAN remote control start cancelled"));
+        signal.addEventListener("abort", aborted, { once: true });
+        const timeout = setTimeout(
+          () => finish(new Error("LAN server did not reach listening state before timeout.")),
+          15_000,
+        );
+        const transport = new LanDeviceTransport({
+          staticRoot,
+          deviceMid: dependencies.deviceMid,
+          meta: {
+            platform: process.platform,
+            version: dependencies.appVersion,
+            name: dependencies.deviceName,
+          },
+          session,
+          logger: dependencies.logger,
+          onListening: ({ port }) => {
+            if (runtimes.get(windowId) !== runtime || !runtime.lan) return;
+            runtime.lan.port = port;
+            rebuildQr();
+          },
+          onStateChange: (state) => {
+            if (runtimes.get(windowId) !== runtime) return;
+            mapTransportState(runtime, state);
+            if (state === "waiting_terminal") finish();
+          },
+          onPayload: (payload) => routePayload(runtime, payload),
+          onUnrecognizedPayload: (value) => respondToUnrecognizedPayload(runtime, value),
+          onRawTransportPayload: (payload) => routeRawTransportCandidate(runtime, payload),
+          onRawTransportFault: (reasonCode) =>
+            runtime.currentBridge?.relayProtocol?.markDegraded(reasonCode),
+          onSendReady: () => {
+            flushPendingOutboundPayloads(runtime);
+            sendPendingBridgeInvalidation(runtime);
+            const relayProtocol = runtime.currentBridge?.relayProtocol;
+            if (relayProtocol && !relayProtocol.isDegraded()) relayProtocol.replayUnacknowledged();
+          },
+          onError: (error) => {
+            finish(error);
+            if (runtimes.get(windowId) === runtime) {
+              preserveWindowRuntimeFailure(
+                windowId,
+                runtime,
+                "lan-server-error",
+                createFailure("relay-unavailable", error.message),
+              );
+            }
+          },
+        });
+        runtime = {
+          windowId,
+          workspacePath: context.workspacePath,
+          workspaceIdentity: context.workspaceIdentity,
+          remoteSessionId: context.remoteSessionId,
+          initialTaskId: context.initialTaskId,
+          theme: context.theme,
+          status: "starting",
+          deviceSid: session.sid,
+          deviceMid: dependencies.deviceMid,
+          connectUrl: "",
+          qrUrl: "",
+          transport,
+          kind: "lan",
+          lan: { session, port: 0, addresses: [] },
+          mobileConnected: false,
+          hasEverPaired: false,
+          hasObservedSendReadyForPairing: false,
+          pendingOutboundPayloads: [],
+        };
+        runtimes.set(windowId, runtime);
+        syncRuntimeRemoteSession(runtime);
+        transport.start();
+      });
+      await readyPromise;
+      signal.throwIfAborted();
+      const lan = runtime.lan!;
+      return {
+        status: runtime.status === "active" ? "active" : "running",
+        qrUrl: runtime.qrUrl,
+        connectUrl: runtime.connectUrl,
+        addresses: lan.addresses,
+        port: lan.port,
+        workspacePath: context.workspacePath,
+        workspaceIdentity: context.workspaceIdentity,
+        remoteSessionId: context.remoteSessionId,
+        initialTaskId: context.initialTaskId,
+      };
+    },
+
+    /** 刷新二维码：新 sid/token 立即生效，旧链接与当前终端全部失效，手机必须重新扫码。 */
+    refreshLanQr(windowId: number): void {
+      const runtime = runtimes.get(windowId);
+      if (!runtime || runtime.kind !== "lan" || !runtime.lan) {
+        throw new Error("No active LAN remote control session for this window");
+      }
+      const transport = runtime.transport as LanDeviceTransport;
+      const session = transport.refreshSession();
+      runtime.lan.session = session;
+      runtime.deviceSid = session.sid;
+      rebuildQrForRuntime(runtime);
+    },
+
+    getLanStatus(windowId: number): LanRemoteControlStatus {
+      if (!dependencies.featureGate.isEnabled()) {
+        return {
+          status: "unavailable",
+          failure: { reason: "unexpected-error", message: "LAN remote control is disabled." },
+        };
+      }
+      const runtime = runtimes.get(windowId);
+      if (!runtime || runtime.kind !== "lan") return { status: "idle" };
+      const lan = runtime.lan;
+      const status: LanRemoteControlStatus = {
+        status:
+          runtime.status === "active"
+            ? "active"
+            : runtime.status === "error"
+              ? "error"
+              : runtime.status === "starting"
+                ? "starting"
+                : "running",
+        qrUrl: runtime.qrUrl || undefined,
+        connectUrl: runtime.connectUrl || undefined,
+        addresses: lan?.addresses ?? [],
+        mobileConnected: runtime.mobileConnected,
+        mobileDeviceInfo: runtime.mobileDeviceInfo,
+        workspacePath: runtime.workspacePath,
+        workspaceIdentity: runtime.workspaceIdentity,
+        remoteSessionId: runtime.remoteSessionId,
+        initialTaskId: runtime.currentBridge?.initialTaskId ?? runtime.initialTaskId,
+        error: runtime.error,
+      };
+      if (lan?.port) status.port = lan.port;
+      if (runtime.failure) {
+        status.failure = {
+          reason:
+            runtime.failure.reason === "relay-unavailable"
+              ? "relay-unavailable"
+              : "unexpected-error",
+          message: runtime.failure.message,
+        };
+      } else if (!lan?.addresses.length && runtime.status !== "starting") {
+        status.failure = { reason: "no-lan-address" };
+      }
+      return status;
+    },
+
     async stop(windowId: number): Promise<void> {
       lifecycleRevision += 1;
       authNotificationRevision += 1;
@@ -2052,8 +2296,10 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
       clearStartAuthorizationsForWindow(windowId);
       // Bugfix: 清除自动恢复设置需要写磁盘，失败时不能阻止用户关闭当前远控连接。
       // 先释放 transport 和 attachment，再把持久化错误返回 UI，保证本次运行立即停止。
+      const stoppedKind = runtimes.get(windowId)?.kind;
       await stopWindowRuntime(windowId, "manual-stop");
-      await dependencies.startupRestoreStorageProvider.clear();
+      // LAN 从不写 startup restore；停止 LAN 会话不能清掉用户此前中继路径的恢复意图。
+      if (stoppedKind !== "lan") await dependencies.startupRestoreStorageProvider.clear();
     },
 
     async suspend(windowId: number, reason: string): Promise<void> {
@@ -2244,7 +2490,7 @@ export function createWebRemoteControlManager(dependencies: WebRemoteControlMana
 
       if (authRequiredWindows.has(windowId)) return { status: "auth-required" };
       const runtime = runtimes.get(windowId);
-      if (!runtime) {
+      if (!runtime || runtime.kind === "lan") {
         return { status: "idle" };
       }
 
