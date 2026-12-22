@@ -3362,6 +3362,7 @@ const enUS: Record<string, string> = {
     "Scan the QR code from a phone on the same LAN to connect directly. No internet or sign-in required.",
   "lanRemoteControl.trustedNetworkWarning":
     "LAN traffic is not encrypted. Only use this on networks you trust.",
+  "lanRemoteControl.selectAddressHint": "Select the LAN address used in the QR code",
   "lanRemoteControl.copyAddress": "Copy address",
   "lanRemoteControl.copyLink": "Copy link",
   "lanRemoteControl.copied": "Copied to clipboard",

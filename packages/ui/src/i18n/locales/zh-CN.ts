@@ -3109,6 +3109,7 @@ const zhCN: Record<string, string> = {
   "lanRemoteControl.title": "局域网远程控制",
   "lanRemoteControl.description": "手机与电脑在同一局域网时，扫码即可直连，无需联网和登录。",
   "lanRemoteControl.trustedNetworkWarning": "局域网传输未加密，请仅在可信网络中使用。",
+  "lanRemoteControl.selectAddressHint": "选择用于二维码的局域网地址",
   "lanRemoteControl.copyAddress": "复制地址",
   "lanRemoteControl.copyLink": "复制链接",
   "lanRemoteControl.copied": "已复制到剪贴板",

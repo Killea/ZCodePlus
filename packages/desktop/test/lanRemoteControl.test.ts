@@ -99,6 +99,15 @@ describe("lan addresses", () => {
     expect(rows[1]!.address).toBe("172.17.0.1");
     expect(rows[2]!.address).toBe("10.8.0.2");
   });
+
+  it("deprioritizes CGNAT and link-local below RFC1918 on same interface class", () => {
+    const rows = listLanAddresses({
+      en0: [{ address: "100.64.1.1", family: "IPv4", internal: false } as never],
+      en1: [{ address: "192.168.1.23", family: "IPv4", internal: false } as never],
+      en2: [{ address: "169.254.9.9", family: "IPv4", internal: false } as never],
+    });
+    expect(rows.map((row) => row.address)).toEqual(["192.168.1.23", "100.64.1.1", "169.254.9.9"]);
+  });
 });
 
 describe("LanRemoteControlServer", () => {

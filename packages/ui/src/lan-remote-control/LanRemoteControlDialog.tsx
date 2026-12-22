@@ -35,7 +35,7 @@ export const LanRemoteControlDialog = memo(function LanRemoteControlDialogCompon
   const { intl } = useZCodeIntl();
   const [status, setStatus] = useState<LanRemoteControlStatus>({ status: "idle" });
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const [showAllAddresses, setShowAllAddresses] = useState(false);
+  const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
 
   const fmt = intl.formatMessage;
 
@@ -109,13 +109,32 @@ export const LanRemoteControlDialog = memo(function LanRemoteControlDialogCompon
     };
   }, [open, platform]);
 
+  const addresses = useMemo(() => status.addresses ?? [], [status.addresses]);
+  const primary = addresses.find((item) => item.primary) ?? addresses[0];
+  // 多网卡场景自动排序可能选中不可达网段；用户可手动切换，二维码/链接按选中地址重写 host。
+  // URL 中 sid/token 等会话参数与地址无关，客户端替换 hostname 即可，无需新增 IPC。
+  const effectiveAddress =
+    selectedAddress && addresses.some((item) => item.address === selectedAddress)
+      ? selectedAddress
+      : primary?.address;
+  const activeUrl = useMemo(() => {
+    if (!status.connectUrl || !effectiveAddress) return status.connectUrl;
+    try {
+      const url = new URL(status.connectUrl);
+      url.hostname = effectiveAddress;
+      return url.toString();
+    } catch {
+      return status.connectUrl;
+    }
+  }, [status.connectUrl, effectiveAddress]);
+
   useEffect(() => {
-    if (!status.qrUrl) {
+    if (!activeUrl) {
       setQrDataUrl(null);
       return;
     }
     let cancelled = false;
-    void QRCode.toDataURL(status.qrUrl, { width: 220, margin: 1 })
+    void QRCode.toDataURL(activeUrl, { width: 220, margin: 1 })
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
@@ -123,11 +142,7 @@ export const LanRemoteControlDialog = memo(function LanRemoteControlDialogCompon
     return () => {
       cancelled = true;
     };
-  }, [status.qrUrl]);
-
-  const addresses = useMemo(() => status.addresses ?? [], [status.addresses]);
-  const primary = addresses.find((item) => item.primary) ?? addresses[0];
-  const alternates = addresses.filter((item) => item !== primary);
+  }, [activeUrl]);
 
   const copyText = async (text: string, labelId: string) => {
     try {
@@ -201,76 +216,73 @@ export const LanRemoteControlDialog = memo(function LanRemoteControlDialogCompon
 
           {primary ? (
             <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="truncate font-mono text-ui-sm text-foreground"
-                  data-testid="lan-remote-control-address"
-                >
-                  {primary.address}:{status.port ?? ""}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-testid="lan-remote-control-copy-address"
-                  onClick={() =>
-                    void copyText(
-                      `${primary.address}:${status.port ?? ""}`,
-                      "lanRemoteControl.copied",
-                    )
-                  }
-                >
-                  <CopyIcon className="size-3.5" />
-                  {fmt({ id: "lanRemoteControl.copyAddress" })}
-                </Button>
+              <span className="text-ui-xs text-foreground-subtle">
+                {fmt({ id: "lanRemoteControl.selectAddressHint" })}
+              </span>
+              <div className="flex max-h-36 flex-col gap-1 overflow-y-auto">
+                {addresses.map((item) => {
+                  const selected = item.address === effectiveAddress;
+                  return (
+                    <div
+                      key={`${item.interfaceName}-${item.address}`}
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2 py-1 ${
+                        selected
+                          ? "border-primary bg-surface-hover"
+                          : "border-transparent hover:bg-surface-hover"
+                      }`}
+                      data-testid={`lan-remote-control-address-option-${item.address}`}
+                      onClick={() => setSelectedAddress(item.address)}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`size-2 shrink-0 rounded-full border ${
+                            selected
+                              ? "border-primary bg-primary"
+                              : "border-foreground-subtlest bg-transparent"
+                          }`}
+                        />
+                        <span
+                          className={`truncate font-mono text-ui-sm ${
+                            selected ? "text-foreground" : "text-foreground-subtle"
+                          }`}
+                        >
+                          {item.address}:{status.port ?? ""}
+                        </span>
+                        <span className="shrink-0 text-ui-xs text-foreground-subtlest">
+                          {item.interfaceName}
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void copyText(
+                            `${item.address}:${status.port ?? ""}`,
+                            "lanRemoteControl.copied",
+                          );
+                        }}
+                      >
+                        <CopyIcon className="size-3" />
+                      </Button>
+                    </div>
+                  );
+                })}
               </div>
-              {status.connectUrl ? (
+              {activeUrl ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   className="w-full"
                   data-testid="lan-remote-control-copy-link"
-                  onClick={() => void copyText(status.connectUrl!, "lanRemoteControl.copied")}
+                  onClick={() => void copyText(activeUrl, "lanRemoteControl.copied")}
                 >
                   <CopyIcon className="size-3.5" />
                   {fmt({ id: "lanRemoteControl.copyLink" })}
                 </Button>
               ) : null}
-              {alternates.length > 0 ? (
-                <button
-                  type="button"
-                  className="text-left text-ui-xs text-foreground-subtle underline-offset-2 hover:underline"
-                  onClick={() => setShowAllAddresses((value) => !value)}
-                >
-                  {fmt({ id: "lanRemoteControl.otherAddresses" }, { count: alternates.length })}
-                </button>
-              ) : null}
-              {showAllAddresses
-                ? alternates.map((item) => (
-                    <div
-                      key={`${item.interfaceName}-${item.address}`}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span className="truncate font-mono text-ui-xs text-foreground-subtle">
-                        {item.address}:{status.port ?? ""}（{item.interfaceName}）
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() =>
-                          void copyText(
-                            `${item.address}:${status.port ?? ""}`,
-                            "lanRemoteControl.copied",
-                          )
-                        }
-                      >
-                        <CopyIcon className="size-3" />
-                      </Button>
-                    </div>
-                  ))
-                : null}
             </div>
           ) : null}
 

@@ -26,13 +26,25 @@ function rankInterface(name: string): number {
   return 1;
 }
 
+/** 地址类型权重：RFC1918 最常见于真实 LAN；CGNAT(100.64/10) 多为 Tailscale 等 overlay；
+ * 链路本地(169.254/16) 几乎不可用于跨设备访问，排最后。 */
+function rankAddressType(address: string): number {
+  const parts = address.split(".").map((part) => Number(part));
+  const a = parts[0]!;
+  const b = parts[1]!;
+  if (a === 169 && b === 254) return 2;
+  if (a === 100 && b >= 64 && b <= 127) return 1;
+  return 0;
+}
+
 type NetworkInterfaceRows = ReturnType<typeof networkInterfaces>;
 
 /** 枚举可投放 LAN 二维码的地址；物理网卡优先，VPN/虚拟网卡降权，无缓存。 */
 export function listLanAddresses(
   interfaces: NetworkInterfaceRows = networkInterfaces(),
 ): LanRemoteControlAddress[] {
-  const candidates: { address: string; interfaceName: string; rank: number }[] = [];
+  const candidates: { address: string; interfaceName: string; rank: number; addrRank: number }[] =
+    [];
   for (const [interfaceName, entries] of Object.entries(interfaces)) {
     for (const entry of entries ?? []) {
       if (entry.family !== "IPv4" || entry.internal) continue;
@@ -41,12 +53,14 @@ export function listLanAddresses(
         address: entry.address,
         interfaceName,
         rank: rankInterface(interfaceName),
+        addrRank: rankAddressType(entry.address),
       });
     }
   }
   candidates.sort(
     (left, right) =>
       left.rank - right.rank ||
+      left.addrRank - right.addrRank ||
       left.interfaceName.localeCompare(right.interfaceName) ||
       left.address.localeCompare(right.address),
   );
