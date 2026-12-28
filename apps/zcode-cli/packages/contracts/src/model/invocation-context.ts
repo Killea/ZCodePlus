@@ -68,6 +68,11 @@ export interface ModelInvocationContext {
   compactSummaryMessageIndex?: number;
   modelRequestSessionType?: ModelRequestSessionType;
   /**
+   * runtime-owned 当前会话标识。默认不进入 provider 请求；只有显式声明需要会话映射的
+   * provider adapter（当前为 deepaicode）才能把它投影到协议字段。
+   */
+  modelRequestSessionId?: string;
+  /**
    * 本会话已用能力标签；runtime 层在每次调用时读取 owner 的当前集合。Adapter 写入受控归因
    * header，不允许 provider 静态 headers 覆盖；缺省或空集合时不发送。
    */

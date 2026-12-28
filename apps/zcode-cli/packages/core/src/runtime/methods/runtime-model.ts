@@ -74,6 +74,8 @@ function withRuntimeInvocationLayer(
     // 原因：标题、Memory、工具调用曾按用途覆写 other，丢失宿主分类。
     // 会话类型统一绑定在句柄上；工作区独立请求即使借用会话 runtime 也保持 other。
     modelRequestSessionType: sessionType,
+    // runtime 是唯一会话身份 owner；provider 是否使用该值由 adapter 的白名单协议映射决定。
+    modelRequestSessionId: runtime.sessionId,
     // 带退回声明的执行句柄显式传入 single-attempt，其余沿用 taskType 默认预算。
     modelRetryBudget: retryBudget ?? resolveModelRetryBudgetFromTaskType(runtime.config.taskType),
     ...(runtime.modelRequestAdmission === undefined

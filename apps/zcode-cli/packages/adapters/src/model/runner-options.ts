@@ -1,5 +1,11 @@
 import { Output, jsonSchema } from "ai";
-import type { ModelToolChoice } from "@zcode/contracts";
+import {
+  ModelErrorCode,
+  modelMessageContentToText,
+  type ModelInputMessage,
+  type ModelToolChoice,
+} from "@zcode/contracts";
+import { AiSdkModelAdapterError } from "./errors.js";
 import type { EnvRecord } from "./model-execution.js";
 import { toolSearchHeaders } from "./tool-search.js";
 import { toAiSdkMessages } from "./transform.js";
@@ -54,28 +60,40 @@ export function createGenerateTextOptions(input: {
     providerKind: input.resolved.providerKind,
     providerOptions,
   });
-  const requestProviderOptions = withNativeGenerateOutputFormat({
+  const providerOptionsWithSession = withDeepAiCodeSessionUser({
     providerOptions: providerOptionsWithMetadata,
+    request: input.request,
+    resolved: input.resolved,
+  });
+  const requestProviderOptions = withNativeGenerateOutputFormat({
+    providerOptions: providerOptionsWithSession,
     responseJsonSchema: input.request.responseJsonSchema,
     resolved: input.resolved,
   });
   return removeUndefined({
     model: input.resolved.model,
-    messages: toAiSdkMessages(input.request.messages, {
-      toolSearchEnabled: input.request.toolSearchEnabled,
-      apiFormat: resolveProviderApiFormat(providerOptions),
-      providerOptions,
-      providerKind: input.resolved.providerKind,
-      inputFormat: input.resolved.properties?.inputFormat,
-    }),
-    tools: toAiSdkTools(input.request.tools, {
-      toolSearchEnabled: input.request.toolSearchEnabled,
-      providerKind: input.resolved.providerKind,
-      modelId: input.resolved.modelId,
-      requiresMfjsToolSchema: input.resolved.properties.requiresMfjsToolSchema,
-      supportsNativeWebSearch: input.resolved.properties.supportsNativeWebSearch,
-    }),
-    toolChoice: toAiSdkToolChoice(input.request.toolChoice),
+    messages: toAiSdkMessages(
+      projectDeepAiCodeBareMessages(input.request.messages, input.resolved),
+      {
+        toolSearchEnabled: input.request.toolSearchEnabled,
+        apiFormat: resolveProviderApiFormat(providerOptions),
+        providerOptions,
+        providerKind: input.resolved.providerKind,
+        inputFormat: input.resolved.properties?.inputFormat,
+      },
+    ),
+    tools: isDeepAiCodeHostedRuntime(input.resolved)
+      ? undefined
+      : toAiSdkTools(input.request.tools, {
+          toolSearchEnabled: input.request.toolSearchEnabled,
+          providerKind: input.resolved.providerKind,
+          modelId: input.resolved.modelId,
+          requiresMfjsToolSchema: input.resolved.properties.requiresMfjsToolSchema,
+          supportsNativeWebSearch: input.resolved.properties.supportsNativeWebSearch,
+        }),
+    toolChoice: isDeepAiCodeHostedRuntime(input.resolved)
+      ? undefined
+      : toAiSdkToolChoice(input.request.toolChoice),
     temperature: input.request.temperature,
     topP: input.request.topP,
     topK: input.request.topK,
@@ -117,28 +135,40 @@ export function createStreamTextOptions(input: {
     input.resolved.providerOptions,
     input.request.providerOptions,
   );
-  const requestProviderOptions = mergeAnthropicRequestMetadata({
+  const providerOptionsWithMetadata = mergeAnthropicRequestMetadata({
     metadataUserId: input.anthropicMetadataUserId,
     providerKind: input.resolved.providerKind,
     providerOptions,
   });
+  const requestProviderOptions = withDeepAiCodeSessionUser({
+    providerOptions: providerOptionsWithMetadata,
+    request: input.request,
+    resolved: input.resolved,
+  });
   return removeUndefined({
     model: input.resolved.model,
-    messages: toAiSdkMessages(input.request.messages, {
-      toolSearchEnabled: input.request.toolSearchEnabled,
-      apiFormat: resolveProviderApiFormat(providerOptions),
-      providerOptions,
-      providerKind: input.resolved.providerKind,
-      inputFormat: input.resolved.properties?.inputFormat,
-    }),
-    tools: toAiSdkTools(input.request.tools, {
-      toolSearchEnabled: input.request.toolSearchEnabled,
-      providerKind: input.resolved.providerKind,
-      modelId: input.resolved.modelId,
-      requiresMfjsToolSchema: input.resolved.properties.requiresMfjsToolSchema,
-      supportsNativeWebSearch: input.resolved.properties.supportsNativeWebSearch,
-    }),
-    toolChoice: toAiSdkToolChoice(input.request.toolChoice),
+    messages: toAiSdkMessages(
+      projectDeepAiCodeBareMessages(input.request.messages, input.resolved),
+      {
+        toolSearchEnabled: input.request.toolSearchEnabled,
+        apiFormat: resolveProviderApiFormat(providerOptions),
+        providerOptions,
+        providerKind: input.resolved.providerKind,
+        inputFormat: input.resolved.properties?.inputFormat,
+      },
+    ),
+    tools: isDeepAiCodeHostedRuntime(input.resolved)
+      ? undefined
+      : toAiSdkTools(input.request.tools, {
+          toolSearchEnabled: input.request.toolSearchEnabled,
+          providerKind: input.resolved.providerKind,
+          modelId: input.resolved.modelId,
+          requiresMfjsToolSchema: input.resolved.properties.requiresMfjsToolSchema,
+          supportsNativeWebSearch: input.resolved.properties.supportsNativeWebSearch,
+        }),
+    toolChoice: isDeepAiCodeHostedRuntime(input.resolved)
+      ? undefined
+      : toAiSdkToolChoice(input.request.toolChoice),
     temperature: input.request.temperature,
     topP: input.request.topP,
     topK: input.request.topK,
@@ -194,6 +224,81 @@ function mergeProviderOptions(
     ...base,
     ...override,
   };
+}
+
+const DEEPAICODE_PROVIDER_ID = "deepaicode";
+const DEEPAICODE_PRIMARY_QUERY_SOURCES = new Set(["main_turn", "subagent", "workflow_child"]);
+
+function isDeepAiCodeHostedRuntime(resolved: ResolvedAiSdkModel): boolean {
+  return (
+    resolved.providerKind === "openai-compatible" && resolved.providerId === DEEPAICODE_PROVIDER_ID
+  );
+}
+
+/**
+ * deepaicode 是宿主机 agent runtime，不是 ZCode tool-loop 的 passive model。
+ * 这里必须丢掉 ZCode 控制平面，只保留真实用户输入；否则两套 system prompt、工具语法和
+ * workspace 自动上下文会在同一 DeepAI thread 中互相污染。runtime 已转义用户字面量，
+ * 因此完整 system-reminder 块可以在这个 provider 专属边界安全移除。
+ */
+function projectDeepAiCodeBareMessages(
+  messages: ModelInputMessage[],
+  resolved: ResolvedAiSdkModel,
+): ModelInputMessage[] {
+  if (!isDeepAiCodeHostedRuntime(resolved)) return messages;
+  const lastUser = messages.findLast((message) => message.role === "user");
+  if (!lastUser) {
+    throw new AiSdkModelAdapterError(
+      ModelErrorCode.InvalidModelRequest,
+      "deepaicode hosted runtime requests require a user message; tool-result continuations are not supported",
+    );
+  }
+  const text = stripSystemReminderBlocks(modelMessageContentToText(lastUser.content)).trim();
+  if (!text) {
+    throw new AiSdkModelAdapterError(
+      ModelErrorCode.InvalidModelRequest,
+      "deepaicode hosted runtime requests require non-empty user text; attachment-only or reminder-only prompts are not supported",
+    );
+  }
+  return [{ role: "user", content: text }];
+}
+
+function stripSystemReminderBlocks(text: string): string {
+  return text.replace(/<system-reminder(?:\s[^>]*)?>[\s\S]*?<\/system-reminder>/g, "");
+}
+
+function withDeepAiCodeSessionUser(input: {
+  providerOptions: Record<string, unknown> | undefined;
+  request: AiSdkModelTextRequest;
+  resolved: ResolvedAiSdkModel;
+}): Record<string, unknown> | undefined {
+  const sessionId = input.request.modelRequestSessionId?.trim();
+  if (
+    input.resolved.providerKind !== "openai-compatible" ||
+    input.resolved.providerId !== DEEPAICODE_PROVIDER_ID ||
+    !sessionId
+  ) {
+    return input.providerOptions;
+  }
+  const providerKey = input.resolved.providerId;
+  return {
+    ...input.providerOptions,
+    [providerKey]: {
+      ...asPlainRecord(input.providerOptions?.[providerKey]),
+      user: deepAiCodeSessionKey(sessionId, input.request.metadata?.querySource),
+    },
+  };
+}
+
+/**
+ * 主 loop 的 key 必须稳定，sidecar 不能写入用户主 thread。subagent/workflow child 的
+ * sessionId 本身已经隔离，但同一 child runtime 仍可能有标题/压缩等内部请求，因此按
+ * querySource 再分一层。
+ */
+function deepAiCodeSessionKey(sessionId: string, querySource: unknown): string {
+  const normalized = typeof querySource === "string" ? querySource.trim() : "";
+  if (!normalized || DEEPAICODE_PRIMARY_QUERY_SOURCES.has(normalized)) return sessionId;
+  return `${sessionId}:zcode-sidecar:${normalized}`;
 }
 
 function withNativeGenerateOutputFormat(input: {

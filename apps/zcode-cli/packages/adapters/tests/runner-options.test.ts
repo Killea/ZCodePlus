@@ -48,12 +48,9 @@ describe("isOpenCodeGoBaseUrl", () => {
     // 2026-12-01：Go 统一入口 /inference/go/，Gemini 路径不带会话头会返回 MissingSessionID。
     "https://opencode.ai/inference/go/google/v1beta",
     "https://opencode.ai/inference/go",
-  ])(
-    "matches OpenCode Go host and path boundaries: %s",
-    (baseURL) => {
-      expect(isOpenCodeGoBaseUrl(baseURL)).toBe(true);
-    },
-  );
+  ])("matches OpenCode Go host and path boundaries: %s", (baseURL) => {
+    expect(isOpenCodeGoBaseUrl(baseURL)).toBe(true);
+  });
 
   it.each([
     "https://opencode.ai/zen/v1",
@@ -664,4 +661,196 @@ describe("x-zcode-session-features attribution header", () => {
       expect(withoutFeatures.headers).not.toHaveProperty(SESSION_FEATURES_HEADER);
     },
   );
+});
+
+describe("deepaicode session user mapping", () => {
+  function createOptions(providerId: string, sessionId?: string) {
+    return createGenerateTextOptions({
+      includeModelIO: false,
+      request: {
+        messages: [{ role: "user", content: "hi" }],
+        ...(sessionId ? { modelRequestSessionId: sessionId } : {}),
+      },
+      resolved: resolved({
+        model: {} as ResolvedAiSdkModel["model"],
+        providerId,
+        modelId: "deepseek",
+        providerKind: "openai-compatible",
+        baseURL: "http://127.0.0.1:3773/api/local-openai/v1",
+      }),
+      statusContext: {
+        model: { providerId, modelId: "deepseek" },
+        modelRequestSessionType: "main",
+        providerKind: "openai-compatible",
+        requestId: "req_deepaicode",
+        sessionId: "sess_deepaicode",
+        traceId: "trace_deepaicode",
+      } as never,
+    });
+  }
+
+  it("maps the runtime session id only for deepaicode", () => {
+    expect(createOptions("deepaicode", "sess_a").providerOptions).toMatchObject({
+      deepaicode: { user: "sess_a" },
+    });
+    expect(createOptions("other", "sess_a").providerOptions).toBeUndefined();
+    expect(createOptions("deepaicode").providerOptions).toBeUndefined();
+  });
+
+  it("isolates non-primary query sources from the user-facing thread", () => {
+    for (const [querySource, expected] of [
+      ["main_turn", "sess_a"],
+      ["subagent", "sess_a"],
+      ["workflow_child", "sess_a"],
+      ["session_title", "sess_a:zcode-sidecar:session_title"],
+      ["compact", "sess_a:zcode-sidecar:compact"],
+    ] as const) {
+      const options = createGenerateTextOptions({
+        includeModelIO: false,
+        request: {
+          messages: [{ role: "user", content: "hi" }],
+          modelRequestSessionId: "sess_a",
+          metadata: { querySource },
+        },
+        resolved: resolved({
+          model: {} as ResolvedAiSdkModel["model"],
+          providerId: "deepaicode",
+          modelId: "deepseek",
+          providerKind: "openai-compatible",
+          baseURL: "http://127.0.0.1:3773/api/local-openai/v1",
+        }),
+        statusContext: {
+          model: { providerId: "deepaicode", modelId: "deepseek" },
+          modelRequestSessionType: "main",
+          providerKind: "openai-compatible",
+          requestId: "req_deepaicode_query_source",
+          sessionId: "sess_a",
+          traceId: "trace_deepaicode_query_source",
+        } as never,
+      });
+      expect(options.providerOptions).toMatchObject({ deepaicode: { user: expected } });
+    }
+  });
+});
+
+describe("deepaicode bare-prompt projection", () => {
+  function createOptions(providerId = "deepaicode") {
+    return createGenerateTextOptions({
+      includeModelIO: false,
+      request: {
+        messages: [
+          { role: "system", content: "ZCode agent system prompt" },
+          { role: "user", content: "workspace automatic context" },
+          { role: "assistant", content: "previous answer" },
+          {
+            role: "user",
+            content:
+              "<system-reminder>Today's date is 2026-12-27.</system-reminder>\n\n只回答数字 42。",
+          },
+        ],
+        tools: [
+          {
+            name: "Bash",
+            description: "run shell",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ] as never,
+      },
+      resolved: resolved({
+        model: {} as ResolvedAiSdkModel["model"],
+        providerId,
+        modelId: "deepseek-v4.1-flash",
+        providerKind: "openai-compatible",
+        baseURL: "http://127.0.0.1:3773/api/local-openai/v1",
+      }),
+      statusContext: {
+        model: { providerId, modelId: "deepseek-v4.1-flash" },
+        modelRequestSessionType: "main",
+        providerKind: "openai-compatible",
+        requestId: "req_deepaicode_bare",
+        sessionId: "sess_deepaicode_bare",
+        traceId: "trace_deepaicode_bare",
+      } as never,
+    });
+  }
+
+  it("drops ZCode control-plane messages, reminders, and tools", () => {
+    const options = createOptions();
+    expect(options.messages).toEqual([{ role: "user", content: "只回答数字 42。" }]);
+    expect(options.tools).toBeUndefined();
+    expect(options.toolChoice).toBeUndefined();
+  });
+
+  it("leaves other openai-compatible providers unchanged", () => {
+    const options = createOptions("other");
+    expect(options.messages?.length).toBeGreaterThan(1);
+    expect(options.tools).toBeDefined();
+  });
+});
+
+describe("deepaicode bare-prompt failure boundary", () => {
+  it("fails closed instead of leaking system/tool control-plane messages", () => {
+    expect(() =>
+      createGenerateTextOptions({
+        includeModelIO: false,
+        request: {
+          messages: [
+            { role: "system", content: "ZCode agent system prompt" },
+            {
+              role: "tool",
+              toolCallId: "call_1",
+              toolName: "Bash",
+              content: "tool output",
+            },
+          ],
+        },
+        resolved: resolved({
+          model: {} as ResolvedAiSdkModel["model"],
+          providerId: "deepaicode",
+          modelId: "deepseek-v4.1-flash",
+          providerKind: "openai-compatible",
+          baseURL: "http://127.0.0.1:3773/api/local-openai/v1",
+        }),
+        statusContext: {
+          model: { providerId: "deepaicode", modelId: "deepseek-v4.1-flash" },
+          modelRequestSessionType: "main",
+          providerKind: "openai-compatible",
+          requestId: "req_deepaicode_no_user",
+          sessionId: "sess_deepaicode_no_user",
+          traceId: "trace_deepaicode_no_user",
+        } as never,
+      }),
+    ).toThrow(/require a user message/);
+  });
+
+  it("fails closed when reminder stripping leaves no real user prompt", () => {
+    expect(() =>
+      createGenerateTextOptions({
+        includeModelIO: false,
+        request: {
+          messages: [
+            {
+              role: "user",
+              content: "<system-reminder>automatic context only</system-reminder>",
+            },
+          ],
+        },
+        resolved: resolved({
+          model: {} as ResolvedAiSdkModel["model"],
+          providerId: "deepaicode",
+          modelId: "deepseek-v4.1-flash",
+          providerKind: "openai-compatible",
+          baseURL: "http://127.0.0.1:3773/api/local-openai/v1",
+        }),
+        statusContext: {
+          model: { providerId: "deepaicode", modelId: "deepseek-v4.1-flash" },
+          modelRequestSessionType: "main",
+          providerKind: "openai-compatible",
+          requestId: "req_deepaicode_empty_user",
+          sessionId: "sess_deepaicode_empty_user",
+          traceId: "trace_deepaicode_empty_user",
+        } as never,
+      }),
+    ).toThrow(/require non-empty user text/);
+  });
 });
