@@ -2801,3 +2801,54 @@ exceptions:
       - packages/ui/src/settings/usage-stats/AppUsageCostSummaryCard.tsx
       - packages/ui/src/settings/usage-stats/TokenPricingDialog.tsx
     reason: token 成本估算功能（docs/ui/settings-usage-stats.md「成本估算」）的摘要卡与价格配置对话框，落在既有 AppUsagePanel.tsx / AppUsageModelUsagePieChart.tsx 同目录且仅由 AppUsagePanel 调用；计算函数已在 packages/shared/src/usage-stats.ts（estimateModelCost/estimateUsageCost），两文件只做展示与表单编辑，保存经宿主 settingService 整对象提交，不新增协议、状态 owner 或模块边界。接管 packages/ui/src 为 managed 模块需单独 boundary refactor，不在本次范围。
+  - id: devin-acp-model-executor
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/bridge.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/context-filter.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/create-devin-model.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/discovery.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/executor.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/index.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/mcp-passthrough.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/session-updates.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/stream-helpers.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/transport.ts
+      - apps/zcode-cli/packages/adapters/src/model/devin-acp/types.ts
+      - packages/ui/src/settings/model-provider-section/DevinAcpAccessSection.tsx
+    reason: Devin ACP 托管模型执行器（apps/zcode-cli/docs/design/v2/devin-acp-model.md）：adapters/src/model/devin-acp 目录（进程内 ACP executor：会话池、MCP 透传、流式桥接；eb4ebe8c 入库、e1f085bf 修复会话复用与权限姿态，由同包模型入口 runner.ts 导入 index）与设置区访问开关 DevinAcpAccessSection（ddbfcff8，仅由同目录 InlineEditableProviderCard.tsx 调用）。原提交漏登架构例外；同属未受管的 zcode-cli adapters 与 ui 设置区，不新增跨模块 owner 或协议。接管 adapters/model 或 ui/settings 目录需单独的模块边界整理，不在本次范围内。
+  - id: rule-data-schema-devin-acp-admission
+    rule: unmanaged-new-file
+    paths: [packages/provider/src/config/rule-data-schema.ts]
+    reason: 上游引入的存量 provider 规则 schema（snapshot introduced 记录在案；71ff7e7f 修改后退出原样准入）：只在 builtin 模板规则里放行去凭据的 devin-acp access 变体并声明 swe-2-max enabled 默认与 no-op maxOutputTokens 映射，修复 devin-acp 模板在内置配置加载处解析失败；schema 其余部分、owner 与模块边界不变，接管整个 provider 包不在本次范围内。
+  - id: execution-state-default-session-mode
+    rule: unmanaged-new-file
+    paths: [packages/shared/src/execution-state.ts]
+    reason: 上游引入的存量执行状态 schema（snapshot introduced 记录在案；8892713d 修改后退出原样准入）：只追加新任务缺省权限模式 schema 与 fork 缺省常量（docs/composer-default-mode.md；设置页与 composer 种子读取同一 schema）；executionStateSchema 与 resolveExecutionState 语义不变，接管整个 shared 包不在本次范围内。
+  - id: global-memory-multi
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/core/src/memory/global-memory-cipher.ts
+      - packages/services/src/memory/globalMemoryDirectory.ts
+      - packages/services/src/memory/globalMemoryService.ts
+      - packages/ui/src/settings/GlobalMemoryCreateForm.tsx
+      - packages/ui/src/settings/GlobalMemoryManager.tsx
+      - packages/ui/src/v4/composer/GlobalMemoryChip.tsx
+      - packages/ui/src/v4/composer/V4ComposerMemoryPicker.tsx
+      - packages/ui/src/v4/composer/useGlobalMemoryDisplayNames.ts
+    reason: 多全局记忆（docs/global-memory-multi.md，deefbd27 入库）：core 的加密读写（仅由同目录 global-content.ts 引用）、services 的目录与全局记忆服务（由同目录 memoryService.ts 调用）、设置区创建表单与管理组件（由 MemorySettingsSection 调用）、composer 的记忆 chip、picker 与 display-name hook（由 ConversationComposer、ConversationRowView 与同目录弹层引用）。原提交漏登架构例外；不新增协议或状态 owner。接管 zcode-cli core/memory、services/memory 与 ui 设置/composer 目录需单独的模块边界整理，不在本次范围内。
+  - id: composer-tools-picker
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/composer/ToolRecommendationChip.tsx
+      - packages/ui/src/v4/composer/V4ComposerToolsPicker.tsx
+      - packages/ui/src/v4/composer/composerToolRecommendations.ts
+    reason: composer 工具推荐选择器（docs/composer-tools-picker.md，deefbd27 入库）：推荐 chip、工具 picker 与推荐纯函数，由 ConversationComposer 与同目录 helper 引用，与既有文件同属未受管的 ui composer 目录；只读推荐数据并经宿主回调提交选择，不新增状态 owner 或协议。接管 packages/ui/src/v4/composer 为 managed 模块需单独 boundary refactor（同 composer-toolbar-unmanaged-files 模式），不在本次范围内。
+  - id: header-running-task-indicators
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/WorkspaceRunningTaskIndicators.tsx]
+    reason: 工作区头部运行中会话指示条（docs/header-running-task-indicators.md，265b026c 入库）：只由同目录 WorkspaceHeaderActionSection.tsx 调用的展示组件，渲染会话运行状态；不持有会话状态、不新增协议或模块边界。接管 packages/ui/src 目录需单独 boundary refactor，不在本次范围内。
+  - id: window-host-attachment-rpc-policy
+    rule: unmanaged-new-file
+    paths: [packages/desktop/src/host/windowHostAttachmentRpcPolicy.ts]
+    reason: 窗口级 Host attachment 的 ProxyChannel 路由策略：0a1fc56d 源码同步入库（晚于 origin/main 基线）；GPU 交接提交 96457501 为本地 attachment 追加 gpuHandoff 只读路由（docs/chat/gpu-handoff.md；该提交登记了 ui 面板模块但漏登此 host 文件）。服务暴露仍以该文件为单点，不新增 owner 或边界。接管 packages/desktop/src/host 目录需单独的边界整理，不在本次范围内。
