@@ -23,6 +23,10 @@
 - **Automatic repair-retry on modality rejection** (`fa974fc`): self-hosted OpenAI-compatible endpoints often declare a modality they do not actually accept (e.g. `supportsPdf: true` while rejecting `file` content parts). On an explicit modality rejection, only the request-local message copy is rewritten — rejected media blocks are replaced with the same text placeholders used by capability projection — and the turn retries once (session history and declared capability config untouched; one repair per modality, capped in total). Covers both streaming and non-streaming paths.
 - **Recovery of tool calls emitted as text markup** (`e045115`): some self-hosted endpoints (e.g. qwen-family models on a self-hosted server) do not extract `<tool_call>` markup into structured `tool_calls`, so the markup arrives as plain assistant text and the turn ends looking frozen. When a model step finishes with no executable tool calls, complete `<tool_call>` blocks in the response text are now synthesized into executable tool calls and run through the normal execution/permission pipeline (max 8 per response; unknown names get a `ToolNotFound` result fed back so the model can correct itself).
 
+### GPU handoff
+
+- **Automatic handoff between the local model and VRAM jobs** (`96457501`): when the agent runs a VRAM-heavy job (image generation, training, etc.), `gpu-run` goes through a PreToolUse hook to pause the local model (Llamaze manages ninfer-serve), waits for `nvidia-smi` to report the memory released, runs the job with exclusive VRAM, then reloads the model when the job finishes. Completion is judged by the command's exit code, not by VRAM guessing, and jobs of any length are supported. Single-session authorization (a desktop-app button or `gpu-handoff enable <session-id>`); a status panel above the composer shows releasing / running / restoring / failed in real time. The completion signal, locking, and single-session rules are generic; the adapter that talks to the model server (`scripts/gpu-handoff/model.mjs`) is bound to Llamaze / ninfer-serve / nvidia-smi, so a different model stack means replacing that adapter. See [docs/chat/gpu-handoff-guide.md](docs/chat/gpu-handoff-guide.md) (English post with example) and [docs/chat/gpu-handoff.md](docs/chat/gpu-handoff.md) (technical spec, Chinese).
+
 ### Memory
 
 - **Per-turn opt-in global memory** (`da989be`): an independent `globalEnabled` toggle, separate from the per-project flag; global memory is injected only when the toggle is on and the user explicitly opts in for the current turn, and resets at turn start.
@@ -264,3 +268,7 @@ Open `http://127.0.0.1:3030` to validate the complete flow, with one backend ser
 ## Project Notice
 
 See [NOTICE.md](NOTICE.md) for feature and promotion scope, maintenance policy, execution and data risks, licensing, and third-party copyright information.
+
+> <a href="https://vocabplayer.com/download"><img src="docs/images/promo/vocabdict-icon.png" width="44" alt="VocabDict"> **VocabDict** — look up words, drill vocabulary, and train IELTS audio offline on desktop, mobile, and browser; built-in Chinese dictionary pronunciation is powered by paradee-zh, polyphones read right too. **Free download →**</a>
+
+> **paradee-zh** — a small (~9 MB) offline Mandarin text-to-speech model with accurate polyphone pronunciation; runs on CPU, no cloud. **[GitHub →](https://github.com/dotdotinteractive/paradee-zh)**

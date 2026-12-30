@@ -19,6 +19,10 @@
 - **模态拒绝自动修复重试**（`fa974fc`）：自托管 openai-compatible 端点常声明支持某模态却实际拒绝（如 `supportsPdf: true` 但服务端拒绝 `file` content part）。现在在收到显式模态拒绝时，只改写请求侧消息副本、把被拒媒体块替换为文本占位符并重试一次（不改会话历史与用户能力配置；每种模态至多修复一次，总次数封顶），流式与非流式两条路径都覆盖。
 - **文本标记工具调用恢复**（`e045115`）：部分自托管端点（如运行 qwen 系模型的自建服务）不会把 `<tool_call>` 文本标记抽取成结构化 `tool_calls`，标记以普通助手文本到达、回合直接结束，推理看起来"冻结"。现在模型步骤结束时若无可执行工具调用，会扫描响应文本中的完整 `<tool_call>` 块并合成可执行工具调用，走正常执行/权限/校验流水线（每次响应上限 8 个；未知工具名回灌 `ToolNotFound` 让模型自我纠正）。
 
+### GPU 显存交接
+
+- **本地模型与显存作业自动交接**（`96457501`）：agent 跑显存密集作业（图像生成、训练等）时，`gpu-run` 经 PreToolUse hook 自动停本地模型（Llamaze 管 ninfer-serve）、等 `nvidia-smi` 显存释放后独占执行，作业结束以命令退出码为准（不靠显存猜测，支持无限长作业）自动重载模型。单 session 授权（桌面 app 按钮或 `gpu-handoff enable <session-id>`），composer 上方状态面板实时显示释放中/运行中/重载中/失败。完成信号、锁与单 session 规则通用；对接模型服务的适配器（`scripts/gpu-handoff/model.mjs`）绑定 Llamaze/ninfer-serve/nvidia-smi，换模型栈需替换该适配器。详见 [docs/chat/gpu-handoff.md](docs/chat/gpu-handoff.md)（技术 spec）与 [docs/chat/gpu-handoff-guide.md](docs/chat/gpu-handoff-guide.md)（英文介绍与示例）。
+
 ### 记忆系统
 
 - **按回合可选的全局记忆**（`da989be`）：记忆配置新增独立的 `globalEnabled` 开关，与按项目 `enabled` 分离；全局记忆仅在开关开启且用户当前回合显式选择时才注入上下文，回合开始时复位，默认不注入。
@@ -270,3 +274,7 @@ node dist/zcode/debug/zcode/bin/zcode.mjs --web \
 ## 项目声明
 
 功能与优惠范围、维护规则、执行与数据风险，以及许可和第三方版权说明，详见 [NOTICE.md](NOTICE.md)。
+
+> <a href="https://vocabplayer.com/download"><img src="docs/images/promo/vocabdict-icon.png" width="44" alt="VocabDict"> **VocabDict** —— 查词、背单词、雅思词汇音频训练，桌面 / 移动 / 浏览器全平台离线使用；内置中文词典的发音由 paradee-zh 驱动，多音字也读得准。**免费下载 →**</a>
+
+> **paradee-zh** —— 一个约 9 MB 的离线普通话 TTS 模型，多音字发音准确；CPU 即可运行，不依赖云端。**[访问 GitHub →](https://github.com/dotdotinteractive/paradee-zh)**
