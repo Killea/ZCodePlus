@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ZCode GPU Handoff — status bar (English, Zai-Dark replica)</title>
+<!--
+  Faithful replica of GpuHandoffPanel (packages/ui/src/gpu-handoff/GpuHandoffPanel.tsx)
+  in the ZCode Zai-Dark theme (packages/ui/src/styles.css .theme-zai-dark).
+  Colors, font tokens (base 14 / caption 13 / sm 12), icons (lucide-react v1.17.0) and
+  strings (packages/ui/src/i18n/locales/en-US.ts) all taken from the repo source.
+  Border radius is 0 ("去圆角", styles.css --radius-* = 0px).
+-->
+<style>
+  :root {
+    --ui-font-size: 14px;
+    --text-ui-base: 14px;
+    --text-ui-caption: 13px; /* calc(14px - 1px) */
+    --text-ui-sm: 12px;      /* calc(14px - 2px) */
+    --color-background: #161616;
+    --color-foreground: oklch(97% 0 0); /* neutral-100 */
+    --color-foreground-subtle: color-mix(in oklab, oklch(87% 0 0) 60%, transparent); /* neutral-300 60% */
+    --color-surface: rgba(255, 255, 255, 0.05);
+    --color-border: rgba(255, 255, 255, 0.1);
+    --success-surface: rgba(70, 191, 114, 0.16);
+    --success-fg: #87d9a4;
+    --warning: #ff8a30;
+    --warning-surface: color-mix(in srgb, var(--warning) 16%, transparent);
+    --warning-fg: #ffa159;
+    --destructive: #ff5c5c;
+    --destructive-surface: color-mix(in srgb, var(--destructive) 16%, transparent);
+    --destructive-fg: #ff8585;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; } /* match Tailwind preflight */
+
+  body {
+    margin: 0;
+    background: var(--color-background);
+    font-family: var(--font-sans);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    align-items: flex-start;
+    width: max-content;
+  }
+  /* one screenshot target per state: the bar plus a little surrounding background */
+  .shot { background: var(--color-background); padding: 12px; width: max-content; }
+  .gpu-panel {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 8px;  /* gap-x-2 */
+    row-gap: 4px;     /* gap-y-1 */
+    width: 700px;     /* the app renders this full-width; fixed here so the bar reads as a UI element and long details fit on one line */
+    padding: 6px 12px; /* py-1.5 px-3 */
+    font-size: var(--text-ui-sm); /* 12px */
+    line-height: 1.45;
+    border-radius: 0;
+  }
+  .gpu-panel .icon { width: 16px; height: 16px; flex-shrink: 0; display: block; }
+  .gpu-panel .icon svg { width: 16px; height: 16px; display: block; }
+  .gpu-panel .body { flex: 1 1 160px; min-width: 0; }
+  .gpu-panel .title { display: block; font-weight: 500; } /* font-medium; block so a detail stacks below it */
+  .gpu-panel .detail { display: block; font-size: var(--text-ui-caption); } /* 13px; block so it sits below the title */
+  .gpu-panel .elapsed {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .gpu-panel .action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;   /* h-6 */
+    column-gap: 4px; /* gap-1 */
+    padding: 0 8px;  /* px-2 */
+    font: inherit;
+    font-size: var(--text-ui-base); /* 14px */
+    line-height: 1.6;  /* relaxed */
+    border: 1px solid transparent;
+    border-radius: 0;  /* rounded-md -> --radius-md = 0 */
+    background: transparent;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .gpu-panel .action.ghost { color: var(--color-foreground); }
+  .gpu-panel .action.outline { border-color: var(--color-border); color: var(--color-foreground); }
+  /* tones (mirror the phase -> tone mapping in GpuHandoffPanel.tsx) */
+  .tone-success { background: var(--success-surface); color: var(--success-fg); }
+  .tone-warning { background: var(--warning-surface); color: var(--warning-fg); }
+  .tone-destructive { background: var(--destructive-surface); color: var(--destructive-fg); }
+  .tone-surface { background: var(--color-surface); color: var(--color-foreground-subtle); }
+</style>
+</head>
+<body>
+
+  <!-- available: Local GPU · One session at a time  +  Enable GPU handoff (outline) -->
+  <div class="shot" data-state="available">
+    <div class="gpu-panel tone-surface">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg></span>
+      <span class="body"><span class="title">Local GPU · One session at a time</span></span>
+      <button class="action outline" type="button">Enable GPU handoff</button>
+    </div>
+  </div>
+
+  <!-- idle: This session controls GPU handoff  +  Release control (ghost) -->
+  <div class="shot" data-state="idle">
+    <div class="gpu-panel tone-success">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg></span>
+      <span class="body"><span class="title">This session controls GPU handoff</span></span>
+      <button class="action ghost" type="button">Release control</button>
+    </div>
+  </div>
+
+  <!-- releasing: Freeing GPU memory (+ detail) + elapsed timer -->
+  <div class="shot" data-state="releasing">
+    <div class="gpu-panel tone-warning">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg></span>
+      <span class="body"><span class="title">Freeing GPU memory</span><span class="detail">Pausing the local model before starting the job.</span></span>
+      <span class="elapsed">00:00:03</span>
+    </div>
+  </div>
+
+  <!-- running: GPU job in progress (+ detail) + elapsed timer -->
+  <div class="shot" data-state="running">
+    <div class="gpu-panel tone-warning">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg></span>
+      <span class="body"><span class="title">GPU job in progress</span><span class="detail">The local model is paused. It will restart when the job finishes.</span></span>
+      <span class="elapsed">00:02:14</span>
+    </div>
+  </div>
+
+  <!-- restoring: Restoring the local model (+ detail, RefreshCw icon) + elapsed timer -->
+  <div class="shot" data-state="restoring">
+    <div class="gpu-panel tone-warning">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></span>
+      <span class="body"><span class="title">Restoring the local model</span><span class="detail">Waiting for the model to become ready.</span></span>
+      <span class="elapsed">00:00:11</span>
+    </div>
+  </div>
+
+  <!-- failed: GPU handoff needs attention (+ detail, CircleAlert icon) + Retry recovery (ghost) -->
+  <div class="shot" data-state="failed">
+    <div class="gpu-panel tone-destructive">
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg></span>
+      <span class="body"><span class="title">GPU handoff needs attention</span><span class="detail">Check GPU memory and the model service, then retry on desktop.</span></span>
+      <button class="action ghost" type="button">Retry recovery</button>
+    </div>
+  </div>
+
+</body>
+</html>

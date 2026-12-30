@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A GPU handoff approach for local AI</title>
+<style>
+  :root { color-scheme: light dark; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0 auto; max-width: 760px; padding: 2.5rem 1.25rem 4rem;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px; line-height: 1.75; color: #1f2328; background: #ffffff;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 1.25rem; font-weight: 750; letter-spacing: -0.01em; }
+  h2 { font-size: 1.4rem; line-height: 1.3; margin: 2.5rem 0 1rem; font-weight: 650; }
+  p { margin: 0 0 1.15rem; }
+  a { color: #0969da; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.88em; background: rgba(0,0,0,0.055); padding: 0.15rem 0.4rem; border-radius: 5px; }
+  pre { background: #f6f8fa; padding: 1rem 1.1rem; border-radius: 8px; overflow-x: auto; margin: 0 0 1.3rem; border: 1px solid #e7ebee; line-height: 1.55; }
+  pre code { background: none; padding: 0; font-size: 0.85rem; border-radius: 0; }
+  blockquote { margin: 0 0 1.15rem; padding: 0.6rem 1rem; border-left: 3px solid #d0d7de; background: rgba(0,0,0,0.035); border-radius: 0 6px 6px 0; color: #24292f; }
+  blockquote p { margin: 0; }
+  figure { margin: 1.5rem 0; text-align: center; }
+  img { max-width: 100%; max-height: 720px; height: auto; display: block; margin: 0 auto; border-radius: 10px; border: 1px solid #e7ebee; }
+  figcaption { font-size: 0.85rem; color: #57606a; margin-top: 0.55rem; text-align: center; }
+  ul, ol { margin: 0 0 1.15rem; padding-left: 1.6rem; }
+  li { margin: 0.35rem 0; }
+  hr { border: none; border-top: 1px solid #e7ebee; margin: 2.25rem 0; }
+  strong { font-weight: 650; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6edf3; background: #0d1117; }
+    h1, h2 { color: #f0f6fc; }
+    a { color: #6cb6ff; }
+    code { background: rgba(240,246,252,0.08); }
+    pre { background: #161b22; border-color: #30363d; }
+    blockquote { border-left-color: #444c56; background: rgba(240,246,252,0.05); color: #e6edf3; }
+    img { border-color: #30363d; }
+    figcaption { color: #8b949e; }
+    hr { border-top-color: #30363d; }
+  }
+</style>
+</head>
+<body>
+<h1
+id="a-gpu-handoff-approach-for-local-ai-one-card-model-and-jobs-take-turns">A
+GPU handoff approach for local AI: one card, model and jobs take
+turns</h1>
+<p>I run a local coding model on my GPU so my agent stays quick and each
+turn costs me nothing. The catch: that same card is exactly what the fun
+half of my hobby work needs — training a small TTS, generating images,
+rendering video. All of it wants the VRAM my model is already parked on.
+And I didn’t want to pay for APIs (an image generator, a video
+generator, a cloud TTS) just to mess around on the weekend.</p>
+<p>So my model and my GPU jobs kept colliding on one card. The
+alternative was babysitting the model by hand: stop it, run the job,
+start it back up, every single time. Annoying, and one slip left the
+model down right when I needed it.</p>
+<p>I ended up building a small “GPU handoff” so the harness does this
+instead of me. I hand my agent a heavy job as
+<code>gpu-run &lt;command&gt;</code>, and ZCode takes it from there: it
+controls the local model itself, pauses it so the job gets the whole
+GPU, runs the job, and then revives the model on its own once the job
+ends. The model comes back by itself; I never stop or start it by hand.
+One card, no paid APIs, no second GPU, no babysitting.</p>
+<h2 id="how-it-works">How it works</h2>
+<p>It hangs off one habit: I hand heavy jobs to my agent as
+<code>gpu-run &lt;command&gt;</code> instead of plain
+<code>&lt;command&gt;</code>. The harness catches that before it runs
+and takes control itself. It pauses my local model through the manager I
+already use, waits until the driver actually reports the memory freed,
+then runs the job with the card to itself. I’m not in the loop; the
+harness is doing the work.</p>
+<p>Completion comes from the command’s real exit code, not from watching
+VRAM or CPU and guessing. A job can run for an hour or three; the
+harness waits it out. A little background guardian holds the lock the
+whole time and keeps retrying the restore if the first tries stumble, so
+even a long job ends with the harness reviving the model on its own. And
+only one session holds the handoff at a time, so two jobs can’t
+collide.</p>
+<h2 id="an-example-making-an-image">An example: making an image</h2>
+<p>I didn’t run a script by hand. I just told my agent what I wanted, in
+plain language — here’s my actual composer:</p>
+<figure>
+<img src="../images/gpu-handoff/composer-prompt-en.png"
+alt="The prompt I typed into my agent — plain language, asking for the GPU handoff" />
+<figcaption aria-hidden="true">The prompt I typed into my agent — plain
+language, asking for the GPU handoff</figcaption>
+</figure>
+<p>The agent took it from there, using my local image model FLUX.2 (a
+small diffusion model).</p>
+<p>Here’s how that ran, start to finish. The harness paused my local LLM
+— it was holding a few GB of VRAM — and waited for the driver to report
+the memory released. FLUX.2 then made the image below on a card that was
+otherwise full: 1024×1504, four steps. When the command exited, the
+harness revived the model on its own and it was ready for the next agent
+turn. I never touched the model once; the harness handled the whole
+thing, and the detour took about as long as generating the image
+itself.</p>
+<figure>
+<img src="../images/gpu-handoff/flux2-image-example.png"
+alt="The image the handoff produced: a serene mountain lake at sunrise, misty peaks, cinematic golden lighting" />
+<figcaption aria-hidden="true">The image the handoff produced: a serene
+mountain lake at sunrise, misty peaks, cinematic golden
+lighting</figcaption>
+</figure>
+<p>The same approach is what I’d reach for on the TTS training and video
+generation too. Point it at whatever heavy job needs the card, and let
+the handoff shuffle the model out of the way.</p>
+<h2 id="what-the-composer-shows">What the composer shows</h2>
+<p>While a job runs, a status bar above my input keeps me from guessing
+whether the model is paused, the job is running, or the model is coming
+back. Here’s the journey it goes through, from ready to done:</p>
+<figure>
+<img src="../images/gpu-handoff/available-en.png"
+alt="Helper installed, no session holds the handoff yet" />
+<figcaption aria-hidden="true">Helper installed, no session holds the
+handoff yet</figcaption>
+</figure>
+<figure>
+<img src="../images/gpu-handoff/idle-en.png"
+alt="This session holds the handoff" />
+<figcaption aria-hidden="true">This session holds the
+handoff</figcaption>
+</figure>
+<figure>
+<img src="../images/gpu-handoff/releasing-en.png"
+alt="Freeing GPU memory before the job" />
+<figcaption aria-hidden="true">Freeing GPU memory before the
+job</figcaption>
+</figure>
+<figure>
+<img src="../images/gpu-handoff/running-en.png"
+alt="GPU job in progress, model paused" />
+<figcaption aria-hidden="true">GPU job in progress, model
+paused</figcaption>
+</figure>
+<figure>
+<img src="../images/gpu-handoff/restoring-en.png"
+alt="Restoring the local model after the job" />
+<figcaption aria-hidden="true">Restoring the local model after the
+job</figcaption>
+</figure>
+<figure>
+<img src="../images/gpu-handoff/failed-en.png"
+alt="Something needs attention — retry recovery" />
+<figcaption aria-hidden="true">Something needs attention — retry
+recovery</figcaption>
+</figure>
+<h2 id="why-you-dont-need-my-fork">Why you don’t need my fork</h2>
+<p>I’m not recommending you use my modified ZCode. This is my setup, on
+my machine, with the local model manager I already run. It’s not a
+product and I’m not selling it. If you’re curious, you can see how it
+all fits together in my fork of ZCode — <a
+href="https://github.com/Killea/ZCodePlus">github.com/Killea/ZCodePlus</a>.</p>
+<p>If you want this for yourself, don’t install my fork. Take the idea
+and have your agent build it on your own harness: completion judged by
+the command’s exit code, a lock so only one job runs at a time, a single
+authorized session, and a guardian that finishes the restore. Those
+parts are generic and travel well. The only piece that’s specific to me
+is the small adapter that talks to my model server: stop it, wait for
+VRAM, start it, health-check. Swap that for however your local model is
+served, and the rest stands on its own.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>If you run AI locally and you’ve ever had a model sitting on VRAM you
+needed for something else, this is worth an afternoon. Friends who
+already run their own models locally will get the most out of it —
+you’ve got the pieces, you just need the handoff.</p>
+<p>For the full state machine, locking, and interface contract, the
+technical spec is in <a href="gpu-handoff.md">gpu-handoff.md</a>.</p>
+</body>
+</html>
