@@ -9,7 +9,7 @@
 
 **ZCodePlus** 是 [ZCode](https://zcode.z.ai) 开源项目的社区增强版。ZCode 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 Agent；ZCodePlus 在保留官方完整功能（客户端、后端服务、共享 UI、Agent CLI 与运行时源码）的基础上，叠加了一批面向**自托管 / 本地推理模型**场景与 macOS 桌面体验的改进。
 
-> 基线说明：本仓库基于官方 ZCode 开源代码（初始基线 commit `872ad96`，"feat: open source"）构建，并已跟进上游 `zai-org/ZCode` 至 v3.18.0（commit `b95ebaf`）。相对官方版本的全部改动见下文「[与官方 ZCode 的区别](#与官方-zcode-的区别)」。应用与 CLI 的产品名（ZCode / ZCode Preview / `zcode` 命令）保持不变，ZCodePlus 仅指本仓库这一工程。
+> 基线说明：本仓库基于官方 ZCode 开源代码（初始基线 commit `872ad96`，"feat: open source"）构建，并已跟进上游 `zai-org/ZCode` 至 v4.2.0（commit `82a618d4`）。相对官方版本的全部改动见下文「[与官方 ZCode 的区别](#与官方-zcode-的区别)」。应用与 CLI 的产品名（ZCode / ZCode Preview / `zcode` 命令）保持不变，ZCodePlus 仅指本仓库这一工程。
 
 ## 与官方 ZCode 的区别
 

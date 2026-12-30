@@ -13,7 +13,7 @@
 
 **ZCodePlus** is a community-enhanced fork of the [ZCode](https://zcode.z.ai) open-source project. ZCode is an AI coding workspace with desktop, browser, and terminal interfaces; ZCodePlus keeps the full official feature set (clients, backend services, shared UI, Agent CLI and runtime) and layers on a set of improvements aimed at **self-hosted / local inference models** and the macOS desktop experience.
 
-> Baseline: this repository is built on the official ZCode open-source code (initial baseline commit `872ad96`, "feat: open source") and tracks upstream `zai-org/ZCode` through v3.18.0 (commit `b95ebaf`). Everything on top of the official version is listed in [Differences from official ZCode](#differences-from-official-zcode). Product and CLI names (ZCode / ZCode Preview / the `zcode` command) are unchanged; "ZCodePlus" refers to this project (repository).
+> Baseline: this repository is built on the official ZCode open-source code (initial baseline commit `872ad96`, "feat: open source") and tracks upstream `zai-org/ZCode` through v4.2.0 (commit `82a618d4`). Everything on top of the official version is listed in [Differences from official ZCode](#differences-from-official-zcode). Product and CLI names (ZCode / ZCode Preview / the `zcode` command) are unchanged; "ZCodePlus" refers to this project (repository).
 
 ## Differences from official ZCode
 
