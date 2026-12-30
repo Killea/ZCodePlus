@@ -17,6 +17,18 @@ rules:
     - "evidence-only"
 
 nodes:
+  - id: "capability.gpu-handoff"
+    kind: "capability"
+    label: "Exclusive GPU model handoff for one local session"
+    aliases: ["GPU 交接", "gpu-run", "显存交接"]
+    docs: ["docs/chat/gpu-handoff.md"]
+    codeSeeds:
+      - file: "packages/ui/src/v4/SessionPane.tsx"
+      - file: "packages/ui/src/hooks/useSystemService.ts"
+      - file: "packages/services/src/system/systemService.ts"
+      - file: "scripts/gpu-handoff/gpu-handoff.mjs"
+    invariants:
+      - "A persistent explicit session grant is independent from the per-job lock."
   - id: "capability.desktop-crash-restart"
     kind: "capability"
     label: "Manual restart after a desktop renderer crash"
@@ -5631,6 +5643,11 @@ nodes:
       - "An in-flight directory publication finishes or rolls back before releasing its lock; late results cannot restore capabilities."
 
 edges:
+  - from: "capability.gpu-handoff"
+    to: "capability.workspace-identity"
+    type: "preserves"
+    rank: "must-inspect"
+    condition: "Only local sessions can control the local model. Remote workspace identities never inherit authorization."
   - from: "capability.archive-permanent-deletion"
     to: "surface.archive-management"
     type: "implemented-in"

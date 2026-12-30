@@ -6852,3 +6852,7 @@ TLR-02 `login-result-telemetry-deep-link`（同目录）：查询保持 pending�
 两份用例自带的放行型 `net.fetch` 记录器（`helpers/login-result-telemetry.ts`）只接住 `/event/report`（204），其它请求交给
 原始实现，不影响 OAuth 流程。`callback_failed`、`setup_failed` 当前不可达，没有用例，原因见监控文档。
 口径见 [business-monitoring.md](monitoring/business-monitoring.md)「登录结局」。
+
+## 本机 GPU 交接（accepted）
+
+见 [GPU 交接](chat/gpu-handoff.md)。GPU01 两个已创建的本机主会话，A 显式启用后跨作业保留，B 不可启用，A 关闭后 B 可启用。GPU02 作业释放、运行、恢复和失败时仅 owner 显示对应彩色提示与耗时，忙时不能释放。GPU03 非授权命令、拒绝权限、无关 Post 无模型副作用，转后台后匹配 Post 等待恢复。GPU04 作业非零、进程消失、停止后显存超时、错误状态、重复恢复必须可诊断且互斥。

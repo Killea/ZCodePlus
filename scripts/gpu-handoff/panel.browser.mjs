@@ -1,0 +1,77 @@
+// GPU01/02 浏览器验收。页面夹具挂载真实面板，带 A/B 切换与阶段控制，使用隔离 Host。
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { build } from "esbuild";
+import { createServer } from "vite";
+import tailwind from "@tailwindcss/vite";
+import { resolve } from "node:path";
+const vite = await createServer({
+  configFile: false,
+  plugins: [tailwind()],
+  server: { middlewareMode: true, hmr: false },
+  optimizeDeps: { noDiscovery: true },
+});
+const css = await vite.transformRequest("/packages/ui/src/styles.css?direct");
+const bundle = await build({
+  entryPoints: ["scripts/gpu-handoff/panel.fixture.tsx"],
+  alias: { "@": resolve("packages/ui/src") },
+  platform: "browser",
+  bundle: true,
+  write: false,
+  jsx: "automatic",
+  define: { "import.meta.env": "{}", "process.env.NODE_ENV": '"production"' },
+});
+await vite.close();
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
+});
+try {
+  const page = await browser.newPage();
+  page.on("pageerror", (e) => console.error(e.message));
+  await page.setContent('<html class="theme-zai-light"><body><div id="root"></div></body></html>');
+  await page.addStyleTag({ content: css.code });
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  const panel = page.getByTestId("gpu-handoff");
+  const phase = async (name) =>
+    panel.locator('xpath=self::*[@data-phase="' + name + '"]').waitFor({ timeout: 5000 });
+  await phase("available");
+  await panel.getByRole("button").click();
+  await phase("idle");
+  await page.locator("#switch").click();
+  await phase("other");
+  assert.equal(await panel.getByRole("button").count(), 0);
+  await page.locator("#switch").click();
+  await phase("idle");
+  for (const [width, theme] of [
+    [820, "light"],
+    [340, "dark"],
+  ]) {
+    await page.setViewportSize({ width, height: 500 });
+    await page.evaluate(
+      (t) =>
+        (document.documentElement.className = "theme-zai-" + t + (t === "dark" ? " dark" : "")),
+      theme,
+    );
+    for (const name of ["releasing", "running", "restoring", "failed"]) {
+      await page.selectOption("#stage", name);
+      await phase(name);
+      assert.equal(await panel.getByRole("button").count(), name === "failed" ? 1 : 0);
+      assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      if (name === "running" && process.env.GPU_SCREENSHOT_DIR)
+        await panel.screenshot({ path: process.env.GPU_SCREENSHOT_DIR + "/" + theme + ".png" });
+    }
+  }
+  await page.locator("#mobile").click();
+  assert.equal(await panel.getByRole("button").count(), 0);
+  await page.locator("#mobile").click();
+  await page.selectOption("#stage", "idle");
+  await phase("idle");
+  await panel.getByRole("button").click();
+  await phase("available");
+  await page.locator("#switch").click();
+  await panel.getByRole("button").click();
+  await phase("idle");
+  console.log("GPU01/02 browser passed");
+} finally {
+  await browser.close();
+}

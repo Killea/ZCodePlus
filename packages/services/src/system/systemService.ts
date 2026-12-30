@@ -1,3 +1,8 @@
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { z } from "zod";
 import { homedir } from "node:os";
 import { Socket } from "node:net";
 import type {
@@ -46,7 +51,44 @@ interface TcpProbeParams {
   timeoutMs: number;
 }
 
+const gpuRequest = z
+  .object({
+    sessionId: z.string().regex(/^[a-zA-Z0-9_.:-]{1,200}$/),
+    change: z
+      .object({
+        action: z.enum(["enable", "disable", "retry"]),
+        revision: z.union([z.literal("initial"), z.string().uuid()]),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+const gpuControl = z.object({
+  phase: z.enum(["available", "idle", "releasing", "running", "restoring", "failed"]),
+  session: z.string().nullable(),
+  revision: z.union([z.literal("initial"), z.string().uuid()]),
+  startedAt: z.number().int().positive().optional(),
+  guardian: z
+    .object({ pid: z.number().int().positive(), start: z.string(), boot: z.string() })
+    .optional(),
+});
+
+async function gpuGuardianAlive(ref: NonNullable<z.infer<typeof gpuControl>["guardian"]>) {
+  try {
+    const stat = await readFile(join("/proc", String(ref.pid), "stat"), "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    return (
+      fields[0] !== "Z" &&
+      fields[19] === ref.start &&
+      (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim() === ref.boot
+    );
+  } catch {
+    return false;
+  }
+}
+
 interface CreateSystemServiceOptions {
+  localDesktop?: boolean;
   env?: NodeJS.ProcessEnv;
   gitBashDiscovery?: Omit<WindowsGitBashDiscoveryOptions, "env" | "platform" | "isExecutable">;
   isExecutable?: WindowsGitBashDiscoveryOptions["isExecutable"];
@@ -351,6 +393,46 @@ export function createSystemService(options: CreateSystemServiceOptions = {}): I
   const platform = options.platform ?? process.platform;
 
   return {
+    async gpuHandoff(input) {
+      if (!options.localDesktop || platform !== "linux") return null;
+      const { sessionId, change } = gpuRequest.parse(input);
+      const dir = join(homedir(), ".config", "zcode-gpu-handoff");
+      try {
+        const config = JSON.parse(await readFile(join(dir, "config.json"), "utf8"));
+        if (config?.version !== 2 || config.enabled !== true) return null;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw new Error("gpu_handoff_invalid_config");
+      }
+      if (change) {
+        // Helper 是唯一写者。固定路径、参数和版本，拒绝通过 RPC 执行任意命令。
+        try {
+          await promisify(execFile)(
+            join(homedir(), ".local", "bin", "gpu-handoff"),
+            ["control", change.action, sessionId, change.revision],
+            { timeout: 5000, maxBuffer: 4096, cwd: homedir() },
+          );
+        } catch {
+          throw new Error("gpu_handoff_change_rejected");
+        }
+      }
+      let control;
+      try {
+        control = gpuControl.parse(
+          JSON.parse(await readFile(join(dir, "state", "control.json"), "utf8")),
+        );
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT")
+          return { phase: "available", revision: "initial" };
+        throw new Error("gpu_handoff_invalid_control");
+      }
+      const { revision, startedAt, guardian, phase } = control;
+      if (control.session && control.session !== sessionId) return { phase: "other", revision };
+      // 守护进程异常消失时只投影可重试状态，助手仍须取得 flock 并复核子进程。
+      const lost = guardian && phase !== "failed" && !(await gpuGuardianAlive(guardian));
+      return { phase: lost ? "failed" : phase, revision, startedAt };
+    },
+
     async info(): Promise<SystemInfo> {
       return { homedir: homedir(), platform: process.platform };
     },

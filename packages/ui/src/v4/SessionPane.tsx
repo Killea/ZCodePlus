@@ -33,6 +33,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { GpuHandoffPanel } from "@/gpu-handoff/index.js";
 import { Hand } from "lucide-react";
 import {
   BUILTIN_MODEL_PROVIDER_IDS,
@@ -6848,6 +6849,15 @@ export function SessionPane({
         }
         onDismiss={quotaBanner.dismiss}
       />
+      {sessionId && !selectionSideChat && (!rootSessionId || rootSessionId === sessionId) &&
+      !remoteSessionId && !isRemoteWorkspaceIdentity(workspaceIdentity ?? "") &&
+      (isDesktop || compactForRemoteControl) ? (
+        <GpuHandoffPanel
+          key={JSON.stringify([workspaceIdentity?.trim() || workspacePath, sessionId])}
+          sessionId={sessionId}
+          canManage={isDesktop && !compactForRemoteControl}
+        />
+      ) : null}
       {runtimeExitBanner}
       {recoverableCommand ? (
         <PendingCommandRecoveryBanner

@@ -9,6 +9,7 @@ import {
   IWindowRemoteProjectService,
   IWindowProjectChangesService,
   IMcpSyncService,
+  ISystemService,
   IFeedbackService,
   IGenUiService,
   IHighspeedCardService,
@@ -120,13 +121,30 @@ function resolveAttachmentOverrides(
   services: ServiceCollection,
   clientMode: ZCodeAgentV4ClientMode,
   overrides: ReadonlyMap<string, unknown> | undefined,
+  scope: "local" | "remote" | "source-settings" | undefined,
 ): ReadonlyMap<string, unknown> | undefined {
-  if (clientMode !== "web-remote-replayable") return overrides;
+  if (clientMode === "desktop-continuous" && scope === "local") return overrides;
+  const scoped = new Map(overrides);
+  const system =
+    (overrides?.get(ISystemService.channelName) as ISystemService | undefined) ??
+    services.getOptional(ISystemService);
+  if (system) {
+    // System 频道也向手机开放，不能只在 Composer 隐藏写操作。只允许本地 attachment 读取。
+    scoped.set(ISystemService.channelName, {
+      info: () => system.info(),
+      probeIntranet: (request) => system.probeIntranet(request),
+      listIntegratedTerminalShells: () => system.listIntegratedTerminalShells(),
+      gpuHandoff: async (request) => {
+        if (scope !== "local" || request.change) return null;
+        return system.gpuHandoff({ sessionId: request.sessionId });
+      },
+    } satisfies ISystemService);
+  }
+  if (clientMode !== "web-remote-replayable") return scoped;
   const mcpSync =
     (overrides?.get(IMcpSyncService.channelName) as IMcpSyncService | undefined) ??
     services.getOptional(IMcpSyncService);
-  if (!mcpSync) return overrides;
-  const scoped = new Map(overrides);
+
   if (mcpSync) scoped.set(IMcpSyncService.channelName, scopeMcpSyncServiceForMobile(mcpSync));
   return scoped;
 }
@@ -165,7 +183,12 @@ export function exposeWindowHostAttachmentServices(params: {
   }
   params.services.exposeOnChannelServer(
     params.server,
-    resolveAttachmentOverrides(params.services, params.clientMode, params.overrides),
+    resolveAttachmentOverrides(
+      params.services,
+      params.clientMode,
+      params.overrides,
+      params.attachmentScope?.kind,
+    ),
     {
       ...resolveWindowHostServiceExposurePolicy(params.clientMode),
       // 只有本机桌面 MessagePort 具备恢复权限；远端、手机和未知 scope 均默认拒绝。

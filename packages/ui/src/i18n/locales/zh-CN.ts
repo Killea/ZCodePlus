@@ -1,6 +1,21 @@
 import { requestSecurityMessagesZhCN } from "@/request-security-edition/messages.js";
 /** 中文翻译 */
 const zhCN: Record<string, string> = {
+  "gpu.available": "本机 GPU · 仅限一个会话",
+  "gpu.other": "GPU 交接已授权给其他会话",
+  "gpu.idle": "此会话独享 GPU 交接权限",
+  "gpu.releasing": "正在释放显存",
+  "gpu.releasing.detail": "正在暂停本地模型，确认显存后启动作业。",
+  "gpu.running": "GPU 作业运行中",
+  "gpu.running.detail": "本地模型已暂停，作业结束后自动恢复。",
+  "gpu.restoring": "正在恢复本地模型",
+  "gpu.restoring.detail": "正在检查模型是否就绪，请稍候。",
+  "gpu.failed": "GPU 交接需要处理",
+  "gpu.failed.detail": "请检查显存和模型服务，在桌面端重试恢复。",
+  "gpu.enable": "启用 GPU 交接",
+  "gpu.disable": "解除授权",
+  "gpu.retry": "重试恢复",
+  "gpu.error": "请求失败，请检查交接状态后重试。",
   "codingPlan.credits.title": "加油包",
   "codingPlan.credits.info": "加油包使用说明",
   "codingPlan.credits.rules":

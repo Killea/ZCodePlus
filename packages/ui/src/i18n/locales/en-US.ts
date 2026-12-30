@@ -1,6 +1,21 @@
 import { requestSecurityMessagesEnUS } from "@/request-security-edition/messages.js";
 /** English translations */
 const enUS: Record<string, string> = {
+  "gpu.available": "Local GPU · One session at a time",
+  "gpu.other": "Another session controls GPU handoff",
+  "gpu.idle": "This session controls GPU handoff",
+  "gpu.releasing": "Freeing GPU memory",
+  "gpu.releasing.detail": "Pausing the local model before starting the job.",
+  "gpu.running": "GPU job in progress",
+  "gpu.running.detail": "The local model is paused. It will restart when the job finishes.",
+  "gpu.restoring": "Restoring the local model",
+  "gpu.restoring.detail": "Waiting for the model to become ready.",
+  "gpu.failed": "GPU handoff needs attention",
+  "gpu.failed.detail": "Check GPU memory and the model service, then retry on desktop.",
+  "gpu.enable": "Enable GPU handoff",
+  "gpu.disable": "Release control",
+  "gpu.retry": "Retry recovery",
+  "gpu.error": "Request failed. Check the handoff status and try again.",
   "codingPlan.credits.title": "Credits packs",
   "codingPlan.credits.info": "Credits usage information",
   "codingPlan.credits.rules":

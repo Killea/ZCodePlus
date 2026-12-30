@@ -1,0 +1,44 @@
+# 本地 GPU 交接与单会话授权
+
+适用范围是装有交接助手的 Linux 本机。每个系统用户的这套模型服务有一份持久授权，初始无人授权。已有主会话在 Composer 上方显式启用，空闲时可关闭。切换会话、重开窗口、作业完成均不转移授权。其他会话仅展示占用，须由用户在原会话关闭，原会话已删除时由本机终端执行 `gpu-handoff release`。运行或恢复期间禁止更换，恢复失败保留现场，原会话可以重试。本机有完整 shell 权限的程序仍能直接访问 Llamaze，交接授权的边界是受管操作，不构成同一 OS 用户内部的安全沙箱。
+
+## 状态与接口
+
+```mermaid
+sequenceDiagram
+    participant UI as SessionPane
+    participant H as Local Host / SystemService
+    participant G as GPU 交接助手
+    participant Z as ZCode Bash
+    participant M as Llamaze / ninfer
+    UI->>H: 查询或指定当前会话启用/关闭/重试
+    H->>G: 固定操作，校验版本和会话
+    G->>G: 独占文件锁，原子发布授权状态
+    Z->>G: Pre 检查会话，签发一次性作业票据
+    Note over Z: 用户权限通过后才执行包装器
+    Z->>G: 包装器启动独立 guardian，再校验票据、授权、会话和独占锁
+    G->>M: 记录实例，停止，确认显存
+    G->>Z: 允许子 shell 执行作业
+    Z->>G: 作业退出码或父进程断开
+    G->>M: 恢复并核验目标模型
+    G-->>Z: 对应作业结束，解除同步 Post 等待
+    H-->>UI: 投影就绪或失败
+```
+
+- 助手唯一写者。私有目录 `~/.config/zcode-gpu-handoff/state`，`control.json` 原子替换，`control.lock` 为 Linux flock。会话 ID 来自 CLI，机器级授权只允许本地唯一 session。界面以 workspaceIdentity.trim() 或 workspacePath 加 session 作为组件身份，换会话丢弃迟到响应。工作目录可变，不用 cwd 授权。状态只投影阶段、起始时间、是否属于当前会话、版本和有限错误分类，禁止向其他会话返回命令或环境。
+- `ISystemService.gpuHandoff` 仅本机 Desktop Host 允许更改。桌面已有可写主会话显示操作，远程工作区、草稿、子会话、只读和未安装环境隐藏。手机 attachment 只读复用同一 Host 的状态，无第二份队列。保留 desktop-continuous 与 web-remote-replayable 的既有消息语义，不改协议、数据库或主进程。显示正在释放、作业运行、恢复模型、失败及耗时。用户显式授权，后台命令不能主动启用。
+- 生命周期以每次交接的随机 ID 区分，预处理只为获授权的 Bash 签发短期票据，执行阶段复核授权代次。未批准和过期请求不会停服。包装器使用独立 Bash 运行前台脚本和管道，保留退出码；不向外传播 cd，不支持自行脱离进程的守护作业。工具转后台时，匹配会话、工具和票据的同步 Post 等待作业与模型恢复，其他工具立即返回。Post 的独立超时为 24 天，超过此限不承诺自动延续推理。终止回合可取消等待，独立恢复仍继续。
+- Guardian 持有整个交接锁，作业没有硬时长上限。模型操作前记录恢复责任；停止超时、显存不明、取消及包装器消失均走恢复。恢复前确认原端口、模型身份及健康，优先 GUI，备用只用本次确认过的本地程序和允许的环境，不批量杀进程。恢复耗尽时保留失败状态并允许显式重试。主机重启或 guardian 自身异常退出后，锁随进程释放，遗留记录须核对存活进程再重试。
+- 入口关系为 SessionPane → useSystemService → 本机 ISystemService → 固定助手；外部 hooks → 作业票据 → guardian。必须检查授权、权限等待、后台回合与恢复，普通 Bash、全局重试、会话索引和远程执行保持隔离。无 codegraph 索引，按源码引用追踪两层。现有工具超时及取消语义见 CLI tool spec。安装、命令和回归见 scripts/gpu-handoff。
+- 验收 GPU01 到 GPU04 见会话用例目录。延迟、取消、并发和错误响应采用临时 HOME 与回环模拟服务。真实长作业和故障注入单独验收，不在真实用户模型上自动执行。
+
+## 安装及操作
+
+在仓库根目录用稳定的 Node 22.22 或 24 执行 `node scripts/gpu-handoff/install.mjs`。依赖 Linux procfs、util-linux flock、Bash 和 nvidia-smi。仅对当前系统用户的单 GPU 有效。安装程序保留无关 hooks，把旧配置存入私有备份；已禁用的全局 hooks 不会被自动打开。已有运行时重启后加载新配置。服务要求回环控制 API、健康检查和模型列表，默认 8910 起探测，模型端口 8080。L2 直接启动仅适用于验证通过的 ninfer-serve，GUI 重新接管前不开始新交接。
+
+1. 在已有主会话启用，下一条用户消息会携带作业约定。终端备用命令为 `gpu-handoff enable <session-id>`。
+2. 让 Agent 调用 `gpu-run python generate.py`，或 `gpu-run bash -c 'first.sh && second.sh'`。审批票据 15 分钟有效，超时重发。普通命令不会启动或停止模型。
+3. `gpu-handoff status` 查询模型和授权，`gpu-handoff resume` 重试未完成恢复，`gpu-handoff release` 仅空闲解除。禁止在 Agent 内使用这些写命令。旧的无条件 pause/resume 已移除。未授权、失效配置和损坏状态拒绝启动。请勿删除运行中的锁文件。
+4. `GPU_CLI_TEST=1 node --import tsx --test scripts/gpu-handoff/handoff.test.mjs` 在已有 CLI 产物上验证真实执行器及模拟服务。浏览器用例为 `node scripts/gpu-handoff/panel.browser.mjs`，可通过 CHROME_BIN 指向 Chrome。它只使用合成状态，不触及模型。
+
+停服和重载预算独立。恢复默认先尝试 225 秒，继续守护 420 秒，两段由同一个进程持锁。正常完成保留作业退出码，未能开始返回 125，恢复失败会保留失败面板。作业期间若用户手动改动 GUI 目标，助手不会替用户恢复成另一个模型。进程环境仅保留直接启动必要的白名单，活动记录在成功恢复时清除启动信息；日志按 5 MiB 滚动，作业票据仅保存命令摘要和状态。

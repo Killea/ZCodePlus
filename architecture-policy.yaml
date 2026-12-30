@@ -1136,6 +1136,15 @@ modules:
     layers: {app: .}
     owner: conversation
 
+  # 本机 GPU 交接：只在有助手的本地会话投影授权与作业状态。
+  - id: gpu-handoff-panel
+    roots: [packages/ui/src/gpu-handoff]
+    managed: true
+    requires: [ui, services]
+    publicEntrypoints: [packages/ui/src/gpu-handoff/index.ts, packages/ui/src/gpu-handoff/contract.ts]
+    layers: {contract: contract.ts, ui: .}
+    layerOrder: [contract, ui]
+    owner: desktop
   # composer-toolbar-layout：登记既有 DOM 布局入口，不改调用路径。
   - id: composer-toolbar-layout
     roots:

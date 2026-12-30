@@ -8,6 +8,7 @@ import type {
   IntranetProbeTarget,
   SystemInfo,
 } from "@zcode/shared";
+import type { GpuHandoffAction, GpuHandoffSnapshot } from "@zcode/services";
 import { logger } from "@/logger.js";
 import { useServices } from "./useServices.js";
 
@@ -38,10 +39,7 @@ function normalizeRequiredSuccessCountForStableKey(
     return 1;
   }
 
-  if (
-    typeof requiredSuccessCount !== "number" ||
-    !Number.isFinite(requiredSuccessCount)
-  ) {
+  if (typeof requiredSuccessCount !== "number" || !Number.isFinite(requiredSuccessCount)) {
     return 1;
   }
 
@@ -84,9 +82,7 @@ function normalizeProbeTargetForStableKey(target: IntranetProbeTarget) {
 }
 
 /** 生成 request 的稳定 key，避免调用方传 inline object 时因引用变化导致重复自动探测 */
-export function createIntranetProbeRequestStableKey(
-  request: IntranetProbeRequest | null,
-): string {
+export function createIntranetProbeRequestStableKey(request: IntranetProbeRequest | null): string {
   if (!request) {
     return "null";
   }
@@ -212,4 +208,61 @@ export function useIntranetProbe(
     error,
     probeNow,
   };
+}
+
+/** 交接状态由本机助手发布；只读轮询不能覆盖较新的授权操作。切换会话由 pane key 重挂。 */
+export function useGpuHandoff(sessionId: string) {
+  const { systemService } = useServices();
+  const [snapshot, setSnapshot] = useState<GpuHandoffSnapshot | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const sequence = useRef(0);
+
+  useEffect(() => {
+    if (pending) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function poll() {
+      const run = ++sequence.current;
+      let interval = 5000;
+      try {
+        const result = await systemService.gpuHandoff({ sessionId });
+        if (stopped || run !== sequence.current) return;
+        setOffline(false);
+        setSnapshot(result);
+        if (!result) return;
+        if (result.phase !== "available" && result.phase !== "other") interval = 1000;
+      } catch {
+        if (stopped || run !== sequence.current) return;
+        setOffline(true);
+      }
+      timer = setTimeout(poll, interval);
+    }
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [pending, sessionId, systemService]);
+
+  async function change(action: GpuHandoffAction) {
+    if (!snapshot || pending) return;
+    const run = ++sequence.current;
+    setPending(true);
+    setFailed(false);
+    try {
+      const next = await systemService.gpuHandoff({
+        sessionId,
+        change: { action, revision: snapshot.revision },
+      });
+      if (run === sequence.current) setSnapshot(next);
+    } catch {
+      if (run === sequence.current) setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return { snapshot, pending: pending || offline, failed: failed || offline, change };
 }

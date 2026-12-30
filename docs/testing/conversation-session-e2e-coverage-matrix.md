@@ -8316,3 +8316,9 @@ TIS-01、TLR-01、TLR-02（pending，未转正、未进 CI）在 Linux aarch64 E
 
 未覆盖：Windows/macOS、手机远控（远控执行侧不调用 `noteInterruptIntent`，记 `unknown`）、IM 机器人话题；`callback_failed`、
 `setup_failed` 两个原因码当前不可达（见 business-monitoring「登录结局」），没有用例。原始产物只在本机，未归档。
+
+## GPU 交接
+
+GPU01/02 [规格](../chat/gpu-handoff.md) 为 Linux 安装环境的 Composer 浏览器验收候选，双会话授权、深浅色、窄屏、切换和只读状态需单独检查，桌面端到端 pending。GPU03/04 由隔离助手测试检查，不替代真实模型长作业回放。
+
+2026-12-30 隔离验证记录（partial）：`node scripts/gpu-handoff/panel.browser.mjs` 在 Chrome 的 Zai Light 820px、Zai Dark 340px 验证双会话切换、只读按钮、阶段和宽度。GPU03/04 通过 `GPU_CLI_TEST=1 node --import tsx --test scripts/gpu-handoff/handoff.test.mjs` 的 9 项用例，包括实际 HookRunner、Bash 超时转后台及进程树取消。模型使用隔离回环服务；整机长作业、手机 attachment 重连及真实模型故障注入均未覆盖。
