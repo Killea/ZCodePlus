@@ -76,7 +76,7 @@ WorkspaceShellLayout（React 树结构在三种形态下相同）
 - 两个 composer 绑定同一 session 时各自持有草稿副本，最后写入者覆盖另一份；附件上传控制器也按实例保存。
 - 换容器会重新挂载 SessionPane，丢失滚动位置、焦点和上传中的附件。
 - 权限 / 问答卡片依赖对话 context，必须留在原 React 树内。
-- Esc 停止只在焦点位于对话 DOM 内时生效，浮窗仍是同一份 DOM，所以在浏览器 tab 里按 Esc 不会停止 agent。
+- Esc 只作用于局部控件，在浮窗或浏览器 tab 中均不得停止 Agent。
 - 内嵌浏览器是 DOM `<webview>`，HTML 浮层可以盖在网页上。
 
 slot 是面板 tab 栏下方的内容区。宿主通过 ResizeObserver 读取 slot 的窗口坐标，写到宿主 style 上；这只是 DOM 布局投影，不是业务状态。

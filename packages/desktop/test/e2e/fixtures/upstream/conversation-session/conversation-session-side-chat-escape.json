@@ -30,7 +30,7 @@
         "kind": "main",
         "source": "synthetic",
         "timingPolicy": "controlled-stream",
-        "syntheticReason": "主辅对话必须同时保持 running，以验证 Esc 焦点隔离和停止后的重复按键。"
+        "syntheticReason": "主辅对话必须同时保持 running，以验证重复 Esc 不停止对话且按钮只停止目标会话。"
       },
       "match": {
         "method": "POST",

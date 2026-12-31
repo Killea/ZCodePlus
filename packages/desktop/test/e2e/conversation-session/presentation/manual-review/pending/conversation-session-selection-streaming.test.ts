@@ -501,7 +501,7 @@ describe("选区注释 · 回答输出过程中 manual review", () => {
     );
     await browser.saveScreenshot(join(artifacts(), "scm12-scrolled-back.png"));
     // SCM13：按 Esc 关掉浮层。选区还在，但之后的滚动不能把浮层弹回来。
-    // （回答输出过程中按 Esc 会停止生成，所以在回答完成后用滚轮验证同一条规则。）
+    // 回答完成后用滚轮验证同一条规则。
     await browser.keys("Escape");
     await $("[data-conversation-selection-tooltip]").waitForExist({ reverse: true, timeout: 3000 });
     for (const delta of [120, -120, 80, -80]) {

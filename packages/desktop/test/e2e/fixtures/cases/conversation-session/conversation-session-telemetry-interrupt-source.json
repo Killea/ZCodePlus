@@ -22,7 +22,7 @@
       "kind": "main",
       "source": "synthetic",
       "timingPolicy": "controlled-stream",
-      "syntheticReason": "中断来源需要一轮稳定处于 running 的对话，供停止按钮、Esc 与队列项「立即」打断。"
+      "syntheticReason": "中断来源需要一轮稳定处于 running 的对话，验证 Esc 不中断及停止按钮与队列项「立即」的中断来源。"
     },
     {
       "id": "intr-src-queue-now",

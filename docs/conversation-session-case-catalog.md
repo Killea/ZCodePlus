@@ -3644,9 +3644,9 @@ explicit close / parent removal / sessionNotFound -> close child + remove tab
 | SSC31 | desktop 主会话 running，父任务可有 active turn 或既有 queue                                                   | 提交 `/btw 继续查一下`                               | sideSlashCommandChildStartWhileParentRunning       | child 首条消息 startNow；父 active turn 继续，父 queue/guide 与 workspace 不变                                                                                      | accepted |
 | SSC32 | 主 composer 带文件附件、代码评论、网页/PPTX 元素或划词引用                                                    | 提交 `/side 你好`                                    | sideSlashCommandStructuredContextGuard             | 不消费 App 命令、不创建 child；沿主会话原有输入路径发送                                                                                                             | accepted |
 | SSC33 | 父会话完成只读工具调用，provider 分别启用和不启用 MCS                                                         | 裸 `/btw` fork 空 child，再发送首条问题              | sideChatBoundarySkipsMidConversationSystem         | boundary 持久化为可恢复 Attachment，provider 请求中仅出现一次，以 user system-reminder 位于问题前；其他提醒仍按 MCS 能力投影，继承历史 UI 隐藏且父消息不变          | accepted |
-| SSC34 | 主会话先运行、辅助对话后运行                                                                                  | 在辅助输入框按 Esc，再按一次，最后切回主输入框按 Esc | sideChatEscapeFocusOwnership                       | 先只停止辅助对话，重复 Esc 不影响仍输出的主会话；切换焦点后才停止主会话                                                                                             | accepted |
-| SSC35 | 辅助对话先运行、主会话后运行                                                                                  | 在主输入框按 Esc，再按一次，最后切回辅助输入框按 Esc | parentChatEscapeFocusOwnership                     | 先只停止主会话，重复 Esc 不影响仍输出的辅助对话；切换焦点后才停止辅助对话                                                                                           | accepted |
-| SSC36 | 主辅均运行，右侧面板打开，焦点在无浮层的页面空白处                                                            | 按 Esc，收起面板后再按 Esc，重新展开                 | mainChatEscapeWithoutSidePane                      | 打开时不停止；关闭后只停止主区当前对话，隐藏辅助对话仍持续输出；弹窗/已消费事件继续优先                                                                             | accepted |
+| SSC34 | 主会话先运行、辅助对话后运行                                                                                  | 在辅助输入框按 Esc，再按一次，最后切回主输入框按 Esc | sideChatEscapeFocusOwnership                       | 主辅均持续输出，停止按钮只停止辅助对话                                                                                             | accepted |
+| SSC35 | 辅助对话先运行、主会话后运行                                                                                  | 在主输入框按 Esc，再按一次，最后切回辅助输入框按 Esc | parentChatEscapeFocusOwnership                     | 主辅均持续输出，停止按钮只停止主会话                                                                                           | accepted |
+| SSC36 | 主辅均运行，右侧面板打开，焦点在无浮层的页面空白处                                                            | 按 Esc，收起面板后再按 Esc，重新展开                 | mainChatEscapeWithoutSidePane                      | 面板开关不影响行为，主辅对话均持续输出                                                                             | accepted |
 | SSC37 | 辅助时间线有已完成回答                                                                                        | 框选，点“注释”写评论保存                             | sideChatSelectionComment                           | 浮层只有“注释”；注释进辅助 composer 与辅助正文编号，主 composer 无                                                                                                  | accepted |
 | SSC38 | 辅助注释输入中或菜单已出                                                                                      | 收起展开侧栏；切 tab 再切回；关闭 tab                | sideChatSelectionEnabledFollowsTab                 | enabled 变 false 时关浮层并丢弃未保存输入；恢复后不重弹；关闭 tab 后浮层消失                                                                                        | accepted |
 | SSC39 | 辅助对话已保存注释，另有辅助 tab                                                                              | 收起展开侧栏；切 tab 再切回                          | sideChatAnnotationScopedToChild                    | 注释与编号仍在；另一个 tab 的 composer 没有这条注释                                                                                                                 | accepted |
@@ -3660,7 +3660,7 @@ SSC29 仅排除 `app-slash:side` 与 `app-slash:btw`。计划模式等其他合�
 
 SSC37–SSC42 见 [辅助对话选区](ui/conversation-selection-side-chat.md#辅助对话选区)，合并在 `conversation-session-selection-side-chat.test.ts` 一个 desktop continuous 用例中；SSC41 用 controlled-stream 保持辅助对话运行。阻塞弹窗组合沿用 SSC05 的 enabled 路径，不单独 E2E；不与 remote、主题或 locale 叉乘。
 
-SSC34/35/36 使用 desktop continuous 本地 controlled-stream，验证键盘焦点和关闭面板后的默认目标；不依赖监听器注册顺序，不与 remote transport、主题或 locale 叉乘。手机没有辅助对话入口，单主区默认入口由布局与 SessionPane 组件回归覆盖。
+SSC34/35/36 使用 desktop continuous 本地 controlled-stream，验证任何焦点下 Esc 都不停止会话；不依赖监听器注册顺序，不与 remote transport、主题或 locale 叉乘。手机没有辅助对话入口。
 
 SSC33 用同一正式 spec 的两个 replay 场景覆盖 MCS/non-MCS；使用真实模型能力判定入口，
 不 mock reminder 投影器。MCS 场景通过已支持 MCS 的模型 ID 触发，本地 replay 只固定响应。
@@ -6830,10 +6830,10 @@ HG07 截断时“删除后重建”文件的总数（2026-12-03）：扩展用�
 
 ### 中断来源与登录结局埋点（2026-12-04，pending）
 
-TIS-01 `conversation-session-telemetry-interrupt-source`（`telemetry/manual-review/pending/`）：同一会话依次跑 5 轮慢流
-（`E2E_INTR_SRC_SLOW`，45 秒才收尾），分别用停止按钮、Esc、队列项「立即」、运行中 Ctrl+Enter 立即发送、运行中编辑第一条
-用户消息重发来打断。断言 5 条 `status=user_interrupt` 的 `message_completion` 依次带
-`interrupt_source` = `stop_button` / `stop_escape` / `queue_send_now` / `send_now` / `edit_resend`，
+TIS-01 `conversation-session-telemetry-interrupt-source`（`telemetry/manual-review/pending/`）：同一会话依次跑 4 轮慢流
+（`E2E_INTR_SRC_SLOW`，45 秒才收尾），分别用停止按钮（先重复按 Esc）、队列项「立即」、运行中 Ctrl+Enter 立即发送、运行中编辑第一条
+用户消息重发来打断。断言 4 条 `status=user_interrupt` 的 `message_completion` 依次带
+`interrupt_source` = `stop_button` / `queue_send_now` / `send_now` / `edit_resend`，
 各只报一次；成功轮的 `interrupt_source` 为空串。捕获 helper 不出网。口径见
 [business-monitoring.md](monitoring/business-monitoring.md) 的 `message_completion` 节。
 

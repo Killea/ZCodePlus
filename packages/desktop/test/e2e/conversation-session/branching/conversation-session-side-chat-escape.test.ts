@@ -42,6 +42,17 @@ function currentTurnText(timeline: string, marker: string): string {
   return index < 0 ? "" : timeline.slice(index + marker.length);
 }
 
+async function expectStreaming(paneId: string, marker: string): Promise<void> {
+  // 等待新内容，避免仅靠停止命令尚未返回时的 canStop 误判。
+  const before = currentTurnText((await getV4PaneSnapshot(paneId)).timelineText, marker);
+  await waitForV4Pane(
+    (pane) => pane.canStop && currentTurnText(pane.timelineText, marker).length > before.length + 20,
+    `${marker} 被误停或不再输出`,
+    15000,
+    paneId,
+  );
+}
+
 async function focusInput(paneId: string): Promise<void> {
   const input = $(inputSelector(paneId));
   await input.click();
@@ -61,7 +72,7 @@ async function focusOutsidePanes(): Promise<void> {
   );
 }
 
-describe("Side chat Esc focus ownership", () => {
+describe("Esc never stops a conversation", () => {
   let childPaneId = "";
 
   beforeEach(async function () {
@@ -117,7 +128,7 @@ describe("Side chat Esc focus ownership", () => {
     await clearAppData();
   });
 
-  it("SSC36: 收起右侧面板后 Esc 默认停止主对话，隐藏辅助对话继续运行", async function () {
+  it("SSC36: 面板打开和收起时页面空白处 Esc 均不停止主辅对话", async function () {
     this.timeout(90000);
     const childMarker = `${RUNNING}_SSC36_CHILD`;
     const mainMarker = `${RUNNING}_SSC36_MAIN`;
@@ -126,79 +137,42 @@ describe("Side chat Esc focus ownership", () => {
     const toggle = $(`[data-testid="${TID_SIDE_PANE_TOGGLE}"]`);
     await focusOutsidePanes();
     await browser.keys("Escape");
-    const beforeOpen = currentTurnText(
-      (await getV4PaneSnapshot(MAIN_PANE)).timelineText,
-      mainMarker,
-    );
-    await waitForV4Pane(
-      (pane) =>
-        pane.canStop &&
-        currentTurnText(pane.timelineText, mainMarker).length > beforeOpen.length + 20,
-      "面板打开时对话外 Esc 误停主对话",
-    );
-    expect((await getV4PaneSnapshot(childPaneId)).canStop).toBe(true);
+    await expectStreaming(MAIN_PANE, mainMarker);
+    await expectStreaming(childPaneId, childMarker);
 
     await toggle.click();
     await $(inputSelector(childPaneId)).waitForDisplayed({ reverse: true });
     await focusOutsidePanes();
     await browser.keys("Escape");
-    await waitForV4Pane((pane) => !pane.canStop, "右侧面板关闭后 Esc 未停止主对话", 15000);
-
+    await expectStreaming(MAIN_PANE, mainMarker);
     await toggle.click();
     await $(inputSelector(childPaneId)).waitForDisplayed();
-    const beforeClosed = currentTurnText(
-      (await getV4PaneSnapshot(childPaneId)).timelineText,
-      childMarker,
-    );
-    await waitForV4Pane(
-      (pane) =>
-        pane.canStop &&
-        currentTurnText(pane.timelineText, childMarker).length > beforeClosed.length + 20,
-      "隐藏的辅助对话被误停",
-      15000,
-      childPaneId,
-    );
+    await expectStreaming(childPaneId, childMarker);
   });
 
   for (const scenario of [
     { id: "SSC34", stopChild: true },
     { id: "SSC35", stopChild: false },
   ]) {
-    it(`${scenario.id}: Esc 只停止键盘焦点所属对话，重复按键不穿透`, async function () {
+    it(`${scenario.id}: 重复 Esc 和焦点切换均不中断，停止按钮只停止所属对话`, async function () {
       this.timeout(90000);
       const target = scenario.stopChild ? childPaneId : MAIN_PANE;
       const other = scenario.stopChild ? MAIN_PANE : childPaneId;
       const otherMarker = `${RUNNING}_${scenario.id}_OTHER`;
-      // 先启动非目标对话，确保旧 window 监听器会先抢到 Esc。
+      const targetMarker = `${RUNNING}_${scenario.id}_TARGET`;
       await send(other, otherMarker);
-      await send(target, `${RUNNING}_${scenario.id}_TARGET`);
+      await send(target, targetMarker);
       await focusInput(target);
       await browser.keys("Escape");
-      await browser.waitUntil(
-        async () =>
-          !(await getV4PaneSnapshot(target)).canStop || !(await getV4PaneSnapshot(other)).canStop,
-        { timeout: 15000, timeoutMsg: "Esc 未停止任何对话" },
-      );
-      expect((await getV4PaneSnapshot(target)).canStop).toBe(false);
-      expect((await getV4PaneSnapshot(other)).canStop).toBe(true);
-
-      // 焦点仍在已停止的对话；第二次 Esc 不能落到另一运行中的监听器。
-      await expect($(inputSelector(target))).toBeFocused();
       await browser.keys("Escape");
-      const before = currentTurnText((await getV4PaneSnapshot(other)).timelineText, otherMarker);
-      await waitForV4Pane(
-        (pane) =>
-          pane.canStop &&
-          currentTurnText(pane.timelineText, otherMarker).length > before.length + 20,
-        "另一对话被误停或不再收到流式正文",
-        15000,
-        other,
-      );
-
       await focusInput(other);
       await browser.keys("Escape");
-      await waitForV4Pane((pane) => !pane.canStop, "切换焦点后 Esc 未停止目标对话", 15000, other);
-      expect((await getV4PaneSnapshot(target)).canStop).toBe(false);
+      await expectStreaming(target, targetMarker);
+      await expectStreaming(other, otherMarker);
+
+      await $(`${paneSelector(target)} [data-testid="${TID_V4_STOP}"]`).click();
+      await waitForV4Pane((pane) => !pane.canStop, "按钮未停止目标对话", 15000, target);
+      await expectStreaming(other, otherMarker);
     });
   }
 });

@@ -325,7 +325,7 @@ export function useComposerVoiceInput(options: {
     if (blocked) stopAttempt("blocked");
   }, [blocked, stopAttempt]);
 
-  // 录音或识别中按 Escape 只取消语音输入，不触发停止生成等其他 Escape 行为。
+  // 录音或识别中按 Escape 只取消语音输入，不触发其他控件的 Escape 行为。
   useEffect(() => {
     if (state === "idle") return;
     const handleKeyDown = (event: KeyboardEvent) => {

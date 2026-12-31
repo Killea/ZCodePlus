@@ -3124,7 +3124,7 @@ function ConversationComposerImpl({
           />
         ) : null}
         {showStopControl ? (
-          <ControlHintTooltip title={stopTooltipTitle} shortcut="Esc">
+          <ControlHintTooltip title={stopTooltipTitle}>
             <Button
               type="button"
               variant="secondary"

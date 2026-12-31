@@ -57,7 +57,7 @@ ratio = first 占比，clamp [0.25, 0.75]（沿用一期 splitRatio 语义，每
 - **`workspaceScope` 语义 = session 归属的主（primary）workspace，是连接路由键**；不是「session 能触达的全部路径」（见下文跨 workspace session 兼容）。
 - workspaceKey 口径统一 `workspaceIdentity?.trim() || workspacePath`（Workspace Identity 约束）。
 - 转移函数全部纯函数、no-op 返回原引用：`splitPaneAt`（叶子数达上限 no-op）、`closePane`（primary 不可关；父 Split 塌缩为兄弟节点）、`bindPaneSession`、`setSplitNodeRatio`、`focusPane`、`confirmRestoredPaneSession`。
-- Focus 层不变：`focusedPaneId` 单值；焦点 pane 不在树中时退化为 primary。全局快捷键（Esc stop、add-to-chat）路由到 focused pane（06-ui 分屏规则 4）。
+- Focus 层不变：`focusedPaneId` 单值；焦点 pane 不在树中时退化为 primary。add-to-chat 事件路由到 focused pane（06-ui 分屏规则 4）。
 - 一期的「split 属于别的 workspace 时不渲染」规则**删除**——pane 自带 workspace，永远渲染、跨 tab 常驻。
 
 ### 持久化 v2 与迁移

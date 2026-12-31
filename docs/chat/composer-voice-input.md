@@ -57,7 +57,7 @@ keydown（window capture）
         ├─ 目标在对话框内（role=dialog / alertdialog）──▶ 不处理
         └─ 否则只由「可接收区域外按键」的 Composer 处理：
              workspace 可见 + 主区焦点 pane + 右侧面板关闭
-             （与停止生成的区域外 Escape 是同一个判定，`focused && allowEscapeStopOutsidePane`）
+             （`focused && allowComposerShortcutsOutsidePane`）
 ```
 
 - 右侧面板打开时，主区和辅助对话可能同时处于焦点态，区域外按键无法确定目标，所以不处理。此时在任一对话区域内按快捷键仍然有效。

@@ -80,7 +80,7 @@ interface FinalizePromptTelemetryInput {
 /**
  * `message_completion.interrupt_source`（2026-12-04）：用户打断这一轮的方式，由 App 在发出
  * stop / 抢占命令前记到正在运行的轮上（ConversationTelemetryEngine.noteInterruptIntent）。
- * - `stop_button` / `stop_escape`：输入框的停止按钮、Esc
+ * - `stop_button` / `stop_escape`：输入框的停止按钮；stop_escape 仅用于兼容旧版，新版已禁用 Esc 停止
  * - `send_now`：运行中用「立即发送」（队列模式下 Ctrl/⌘+Enter）直接发出新消息
  * - `queue_send_now`：队列项上的「立即」
  * - `edit_resend`：运行中编辑之前的消息重发

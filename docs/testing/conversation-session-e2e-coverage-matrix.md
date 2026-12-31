@@ -3904,9 +3904,9 @@ partial/planned 行已经验收。`conversation-session-ssh-remote-p0.test.ts`
 | SSC31 | planned         | `packages/desktop/test/e2e/conversation-session/branching/conversation-session-side-slash-arguments.test.ts` + bootstrap integration                                 | 父任务 running 时 `/btw 参数` 仍直接在 child startNow，父 active turn、queue/guide 不变；使用 controlled-stream，并断言 child 仍完成                      |
 | SSC32 | unit-retired    | `retired:packages/ui/test/v4SlashCommands.test.ts`                                                                                                                   | 退役单测的独立断言待补；历史记录：附件或结构化 composer context 存在时不消费 App 命令，SessionPane 因此继续走主会话原有发送路径                           |
 | SSC33 | covered         | `conversation-session-side-chat-reminder.test.ts` + core fork/source unit                                                                                            | 同一 spec 的 MCS/non-MCS replay 均断言边界为问题前的 user system-reminder，恰好一次；source metadata、其他 system 消息、父历史与 UI 隔离均检查            |
-| SSC34 | pending         | `packages/desktop/test/e2e/conversation-session/branching/conversation-session-side-chat-escape.test.ts`                                                             | 主先辅后；辅助输入框 Esc、重复 Esc、切回主输入框；断言主流式正文继续增长                                                                                  |
-| SSC35 | pending         | `packages/desktop/test/e2e/conversation-session/branching/conversation-session-side-chat-escape.test.ts`                                                             | 辅先主后；主输入框 Esc、重复 Esc、切回辅助输入框；断言辅助流式正文继续增长                                                                                |
-| SSC36 | pending         | `packages/desktop/test/e2e/conversation-session/branching/conversation-session-side-chat-escape.test.ts` + UI unit                                                   | 打开面板时焦点在页面空白处不停止；收起后 Esc 默认停止主区；重开确认辅助仍输出；桌面/手机布局、隐藏 workspace 与弹窗门禁由组件回归覆盖                     |
+| SSC34 | pending         | `packages/desktop/test/e2e/conversation-session/branching/conversation-session-side-chat-escape.test.ts`                                                             | 主先辅后；辅助输入框 Esc、重复 Esc、切回主输入框；主辅流式正文继续增长，按钮仅停辅助对话                                                                                  |
+| SSC35 | pending         | `packages/desktop/test/e2e/conversation-session/branching/conversation-session-side-chat-escape.test.ts`                                                             | 辅先主后；主输入框 Esc、重复 Esc、切回辅助输入框；主辅流式正文继续增长，按钮仅停主对话                                                                                |
+| SSC36 | pending         | `packages/desktop/test/e2e/conversation-session/branching/conversation-session-side-chat-escape.test.ts` | 面板开关前后在空白处按 Esc，主辅对话均持续输出 |
 | SSC37 | pending         | `conversation-session-selection-side-chat.test.ts`                                                                                                                   | 辅助时间线框选只有“注释”；进辅助 composer 与辅助正文编号，主 composer 无                                                                                  |
 | SSC38 | pending         | `conversation-session-selection-side-chat.test.ts`                                                                                                                   | 收起展开侧栏、切 tab 后浮层与未保存输入丢弃且不重弹；关闭 tab 浮层消失                                                                                    |
 | SSC39 | pending         | `conversation-session-selection-side-chat.test.ts`                                                                                                                   | 已保存注释在收起展开、切 tab 后保留；另一个辅助 tab composer 无                                                                                           |
@@ -3916,14 +3916,7 @@ partial/planned 行已经验收。`conversation-session-ssh-remote-p0.test.ts`
 
 SSC37–SSC42 本地 Linux（xvfb）Electron 回放：`desktop-e2e-20261119-033343-705`，与既有 SSC01 用例同文件 2/2 通过；SSC41 的辅助对话用 controlled-stream 保持运行，Esc 后 3 秒内仍可停止且正文增长。用例保留 pending，未做人工转正或 Docker 准入；未在 macOS/Windows 实机运行。
 
-SSC34/35 本地 Electron controlled-stream 回放：`desktop-e2e-20261016-025954-533`，2/2 通过。
-每个方向使用独立主辅会话；6 次 Esc 仅产生 4 条预期 stop，Renderer 与 CLI 的 session/execution ID 一致。
-
-SSC36 对照旧 DOM 限制：`desktop-e2e-20261016-044413-046`，页面 BODY 的 Esc 未被消费，
-但关闭面板后主对话仍运行，按预期失败。修复后 SSC34/35/36 回放：
-`desktop-e2e-20261016-044512-316`，3/3 通过；8 次 Esc 产生 5 条预期 stop，另 1 条为清理辅助对话的按钮停止。
-手机布局、隐藏 workspace、弹窗与已消费事件由组件回归覆盖；未运行真实手机端 E2E。
-组件回归另覆盖对话外焦点、dialog 与已消费事件。用例保留 pending，未做人工转正或 Docker 准入。
+SSC34–36 已改为验证 Esc 不停止任何会话。旧版停止快捷键的回放不计入新行为覆盖。
 
 SSC33 复用 SSC19/SSC28 的首轮发送路径：
 `conversation-session-side-chat-reminder.test.ts`，检查真实 provider 请求、
@@ -8301,7 +8294,7 @@ HG07 截断时“删除后重建”文件的总数（2026-12-03）：扩展用�
 
 TIS-01、TLR-01、TLR-02（pending，未转正、未进 CI）在 Linux aarch64 Electron（xvfb）上运行：
 
-- TIS-01 5 种打断方式 1/1 通过（构建基于 `bdb60344f7`；加入「ACK 未被接受时撤销意图」后重跑见下）。
+- TIS-01 新版验证 Esc 不产生中断和四种显式中断来源，待回放。旧版 5 种打断方式 1/1 通过（构建基于 `bdb60344f7`；加入「ACK 未被接受时撤销意图」后重跑见下）。
 - 命令被拒 / noop 后撤销意图由 `packages/shared` 单测覆盖（被拒编辑后由远控停止记 `unknown`；已接受的停止之后被拒的
   「立即」仍记 `stop_button`；先发后到的被拒 ACK 只撤销自己；已结算轮上迟到的撤销不影响下一轮）。E2E 里构造稳定的
   revision / 前台执行拒绝需要改 CLI 时序，没有做；SessionPane 四个调用点的撤销条件一致（ACK 不是 accepted / duplicate）。

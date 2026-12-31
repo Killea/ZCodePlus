@@ -40,7 +40,7 @@ export interface V4ChatPaneProps {
   isDesktop?: boolean;
   readOnly?: boolean;
   readOnlyReason?: string;
-  allowEscapeStopOutsidePane?: boolean;
+  allowComposerShortcutsOutsidePane?: boolean;
   compactForRemoteControl?: boolean;
   /** CLI session id；null = draft 首发。 */
   sessionId: string | null;
@@ -92,7 +92,7 @@ export function V4ChatPane({
   isDesktop = false,
   readOnly = false,
   readOnlyReason,
-  allowEscapeStopOutsidePane = false,
+  allowComposerShortcutsOutsidePane = false,
   compactForRemoteControl = false,
   sessionId,
   openTrigger = "sidebar",
@@ -154,7 +154,7 @@ export function V4ChatPane({
         feedbackModelSource
         readOnly={readOnly}
         readOnlyReason={readOnlyReason}
-        allowEscapeStopOutsidePane={allowEscapeStopOutsidePane}
+        allowComposerShortcutsOutsidePane={allowComposerShortcutsOutsidePane}
         sessionId={sessionId}
         openTrigger={openTrigger}
         workspacePath={workspacePath}

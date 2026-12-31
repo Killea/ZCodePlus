@@ -342,7 +342,7 @@ App 的共享 telemetry 引擎按轮聚合，终态时由 `finalizePromptTelemet
 
 | 值 | 触发点（`packages/ui/src/v4/SessionPane.tsx`） |
 | --- | --- |
-| `stop_button` / `stop_escape` | `handleStop("button" / "escape")`：输入框停止按钮、Esc |
+| `stop_button` / `stop_escape` | 输入框停止按钮上报 `stop_button`，`stop_escape` 仅保留历史兼容，新版禁用 Esc 停止 |
 | `send_now` | 运行中 `sendText` 带 `requestedDelivery=startNow`（队列模式下 Ctrl/⌘+Enter）：CLI 原子 stop + start |
 | `queue_send_now` | 队列项「立即」：`sendQueuedNow`，停掉当前轮再执行这一项 |
 | `edit_resend` | 运行中编辑之前的消息重发：`editUserQuery` |

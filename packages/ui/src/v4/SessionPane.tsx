@@ -218,7 +218,6 @@ import {
   type RegisterConversationDropTarget,
   type ConversationDropTargetController,
 } from "@/v4/composer/conversationDropTarget.js";
-import { shouldIgnoreEscapeForStopGeneration } from "@/v4/composer/escapeStop.js";
 import {
   ComposerEditBar,
   composerEditSessionKey,
@@ -431,12 +430,12 @@ export interface SessionPaneProps {
   /** 隐藏副屏的 child 已不存在时，由宿主移除对应 tab。 */
   onSelectionSideChatUnavailable?: () => void;
   /**
-   * Focus 层：全局快捷键（Esc stop）与 add-to-chat 事件只路由到
+   * Focus 层：语音快捷键的区域外路由与 add-to-chat 事件只路由到
    * focused pane。单 pane 消费者（V4ChatPane）缺省 true。
    */
   focused?: boolean;
-  /** 右侧面板关闭时，主区 focused pane 可接收对话外的 Esc。 */
-  allowEscapeStopOutsidePane?: boolean;
+  /** 右侧面板关闭时，主区 focused pane 可接收对话外的语音快捷键。 */
+  allowComposerShortcutsOutsidePane?: boolean;
   /**
    * 主区会话窗格：没有指明会话的反馈单取它的模型（见 feedbackSubmitModelContext.ts）。
    * 子智能体、划词副屏等侧栏观察视图不传：它们的模型只在反馈指明了该会话时才被读取，
@@ -684,7 +683,7 @@ export function SessionPane({
   onSessionCreated,
   onSelectionSideChatUnavailable,
   focused = true,
-  allowEscapeStopOutsidePane = false,
+  allowComposerShortcutsOutsidePane = false,
   feedbackModelSource = false,
   telemetryVisible = true,
   onClosePane,
@@ -5563,44 +5562,43 @@ export function SessionPane({
     [createSubmissionFromComposer, dispatchSlashCommand, sessionId],
   );
 
-  // 误停排障需要区分按钮与 Esc；普通 info 在生产禁用，必须走生命周期日志。
-  const handleStop = useCallback(
-    (source: "button" | "escape") => {
-      const current = snapshotRef.current;
-      if (!sessionId || !current?.control.canStop) {
-        logger.lifecycle.info("[v4-pane] stop 命令被跳过（无可停执行）", {
-          source,
-          sessionId: sessionId ?? "",
-        });
-        return;
-      }
-      const foregroundExecutionId = current.control.activeWorks.find(
-        (work) => work.foregroundExecutionId,
-      )?.foregroundExecutionId;
-      logger.lifecycle.info("[v4-pane] stop 命令发出", {
-        source,
-        sessionId,
-        foregroundExecutionId: foregroundExecutionId ?? "",
+  // 本分支明确禁用 Esc 停止 Agent。窗口级按键会误杀无人值守的训练和整个回合，
+  // 即使 GPU 守护进程恢复模型也无法续跑。这里仅连接停止按钮，合并上游时勿恢复 Esc 监听。
+  // Esc 仍交给弹窗、输入建议和语音等局部控件处理，不在会话层拦截。
+  const handleStopFromButton = useCallback(() => {
+    const current = snapshotRef.current;
+    if (!sessionId || !current?.control.canStop) {
+      logger.lifecycle.info("[v4-pane] stop 命令被跳过（无可停执行）", {
+        source: "button",
+        sessionId: sessionId ?? "",
       });
-      // 中断来源埋点（2026-12-04）：埋点只看得到「这一轮被用户打断」，分不清停止和插入；
-      // 发命令前把意图记到正在运行的轮上，completion 结算时写成 interrupt_source。
-      // 被拒（例如前台执行已换）或 noop 时撤销，避免把来源留在之后由别的入口停止的轮上。
-      const revokeIntent = conversationTelemetry?.noteInterruptIntent({
-        sessionId,
-        source: source === "button" ? "stop_button" : "stop_escape",
-      });
-      void dispatchCommand(
-        "stop",
-        foregroundExecutionId ? { expectedForegroundExecutionId: foregroundExecutionId } : {},
-        sessionId,
-      ).then((ack) => {
-        if (ack.status !== "accepted" && ack.status !== "duplicate") revokeIntent?.();
-      }, (error) => {
-        logger.lifecycle.warn(`[v4-pane] stop 失败: ${String(error)}`);
-      });
-    },
-    [conversationTelemetry, dispatchCommand, sessionId],
-  );
+      return;
+    }
+    const foregroundExecutionId = current.control.activeWorks.find(
+      (work) => work.foregroundExecutionId,
+    )?.foregroundExecutionId;
+    logger.lifecycle.info("[v4-pane] stop 命令发出", {
+      source: "button",
+      sessionId,
+      foregroundExecutionId: foregroundExecutionId ?? "",
+    });
+    // 中断来源埋点（2026-12-04）：埋点只看得到「这一轮被用户打断」，分不清停止和插入；
+    // 发命令前把意图记到正在运行的轮上，completion 结算时写成 interrupt_source。
+    // 被拒（例如前台执行已换）或 noop 时撤销，避免把来源留在之后由别的入口停止的轮上。
+    const revokeIntent = conversationTelemetry?.noteInterruptIntent({
+      sessionId,
+      source: "stop_button",
+    });
+    void dispatchCommand(
+      "stop",
+      foregroundExecutionId ? { expectedForegroundExecutionId: foregroundExecutionId } : {},
+      sessionId,
+    ).then((ack) => {
+      if (ack.status !== "accepted" && ack.status !== "duplicate") revokeIntent?.();
+    }, (error) => {
+      logger.lifecycle.warn(`[v4-pane] stop 失败: ${String(error)}`);
+    });
+  }, [conversationTelemetry, dispatchCommand, sessionId]);
 
   const handlePauseGoal = useCallback(() => {
     const current = snapshotRef.current;
@@ -5622,41 +5620,12 @@ export function SessionPane({
     });
   }, [dispatchCommand, sessionId]);
 
-  // 主、辅对话可同时 focused（各自布局的可见态），不能据此争抢窗口 Esc。
-  // 面板打开时按 DOM 归属隔离；关闭时由 Shell 授权主区接收对话外 Esc，避免焦点离开输入框后无法停止。
-  // 保留窗口冒泡阶段，让 mention/slash 的 preventDefault 和 dialog 优先处理。
-  // 语音输入快捷键沿用同一归属判定：区域内按事件目标归属，区域外只归焦点主区（isKeyboardEventForPane）。
+  // 主辅对话可同时可见。保留语音快捷键的 DOM 归属，区域外按键只交给 Shell 指定的主区。
   const ownsComposerKeyboardShortcut = useCallback(
     (event: KeyboardEvent) =>
-      isKeyboardEventForPane(event, paneRef.current, focused && allowEscapeStopOutsidePane),
-    [allowEscapeStopOutsidePane, focused],
+      isKeyboardEventForPane(event, paneRef.current, focused && allowComposerShortcutsOutsidePane),
+    [allowComposerShortcutsOutsidePane, focused],
   );
-  useEffect(() => {
-    if (!focused || readOnly) return;
-    if (!sessionId || !snapshot?.control.canStop) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (!paneRef.current) return;
-      if (!allowEscapeStopOutsidePane && !event.composedPath().includes(paneRef.current)) return;
-      if (shouldIgnoreEscapeForStopGeneration(event)) return;
-      event.preventDefault();
-      handleStop("escape");
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    allowEscapeStopOutsidePane,
-    focused,
-    handleStop,
-    readOnly,
-    sessionId,
-    snapshot?.control.canStop,
-  ]);
-
-  // handleStop 带 source 参数（button / escape 两个调用点），但 ConversationComposer 是 memo：
-  // 直接写 onStop={() => handleStop("button")} 每次 render 都换引用，memo 白做，而 composer
-  // 恰好是每次输入都可能重渲染的组件。这里固定 button 版的引用，不动 handleStop 的双入口设计。
-  const handleStopFromButton = useCallback(() => handleStop("button"), [handleStop]);
 
   const handleRetrySubscribe = useCallback(() => {
     if (state.lifecycle?.state !== "faulted") {

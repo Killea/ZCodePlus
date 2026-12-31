@@ -62,7 +62,7 @@ export interface V4WorkspaceChatAreaProps {
   isDesktop?: boolean;
   readOnly?: boolean;
   readOnlyReason?: string;
-  allowEscapeStopOutsidePane?: boolean;
+  allowComposerShortcutsOutsidePane?: boolean;
   /** Settings 等覆盖层打开时为 false，隐藏 Pane 不得消费一次性 Composer 请求。 */
   foregroundEnabled?: boolean;
   remoteSessionId?: string;
@@ -130,7 +130,7 @@ export interface V4WorkspaceChatAreaProps {
  *   （同 workspace 的 pane 共享一条 transport + SessionDataLayer）。
  * - primary pane 绑定沿用 activeTaskId（shell props，随 workspace tab 切换）；
  *   其余 pane 绑定归 paneLayoutStore，自带 workspaceScope、跨 tab 常驻。
- * - Focus 层：快捷键（Esc stop）/add-to-chat 只路由到 focused pane。
+ * - Focus 层：区域外语音快捷键与 add-to-chat 只路由到 focused pane。
  * - 恢复守卫：restoredUnvalidated pane 各自经其 scope 的 sessions-index 验证。
  */
 export function V4WorkspaceChatArea({
@@ -139,7 +139,7 @@ export function V4WorkspaceChatArea({
   isDesktop = false,
   readOnly = false,
   readOnlyReason,
-  allowEscapeStopOutsidePane = false,
+  allowComposerShortcutsOutsidePane = false,
   foregroundEnabled = true,
   remoteSessionId,
   compactForRemoteControl = false,
@@ -267,7 +267,7 @@ export function V4WorkspaceChatArea({
       compactForRemoteControl,
       readOnly,
       readOnlyReason,
-      allowEscapeStopOutsidePane,
+      allowComposerShortcutsOutsidePane,
       sessionId: primaryPaneSessionId,
       // primaryPaneSessionId 在 active task 被 split pane 接管时会刻意置空，
       // 辅助对话划词路由仍需保留 shell 真正的 active task id。
@@ -317,7 +317,7 @@ export function V4WorkspaceChatArea({
       compactForRemoteControl,
       readOnly,
       readOnlyReason,
-      allowEscapeStopOutsidePane,
+      allowComposerShortcutsOutsidePane,
       primaryPaneSessionId,
       activeSelectionSideChatSessionId,
       provider,

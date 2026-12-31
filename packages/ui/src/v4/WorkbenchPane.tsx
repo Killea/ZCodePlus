@@ -204,7 +204,7 @@ export interface WorkbenchShellBinding {
   isDesktop?: boolean;
   readOnly?: boolean;
   readOnlyReason?: string;
-  allowEscapeStopOutsidePane?: boolean;
+  allowComposerShortcutsOutsidePane?: boolean;
   compactForRemoteControl?: boolean;
   sessionId: string | null;
   /** Shell 当前真正激活的 task；split pane 接管 active task 时不等于 primary sessionId。 */
@@ -429,7 +429,7 @@ export function WorkbenchLeafPane({
           onSessionDeleted={handleSessionDeleted}
           focused={focused}
           feedbackModelSource
-          allowEscapeStopOutsidePane={shell.allowEscapeStopOutsidePane}
+          allowComposerShortcutsOutsidePane={shell.allowComposerShortcutsOutsidePane}
           onClosePane={isPrimary ? undefined : handleClosePane}
           workspaceBadge={!isPrimary && !isShellWorkspace ? workspaceBadgeFor(scope) : undefined}
           draftComposerHeader={isPrimary && !primaryBinding ? shell.draftComposerHeader : undefined}
