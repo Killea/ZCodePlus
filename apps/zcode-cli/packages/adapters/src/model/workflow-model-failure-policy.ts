@@ -153,6 +153,9 @@ export function resolveWorkflowModelFailurePolicy(
  * runner 重试闸门的替换点：有界预算照旧读分类器的 `retryable`（主对话一字不动）；无上限
  * 预算（workflow 流量）改读策略表——`retry` 即可重试，`stop` / `context_exceeded` 不重试。
  * 取消由调用方在此之前单独短路（两处 runner 都已如此）。
+ *
+ * 这里刻意只认 `unbounded`，不用 `isLimitlessRetryBudget`：`handoff-hold` 只放开次数，失败分类
+ * 必须沿用默认表，否则 GPU 交接期间 429、5xx 也会被无限重试（docs/chat/gpu-handoff.md）。
  */
 export function retryAllowedByFailurePolicy(
   failure: ClassifiedModelFailure,

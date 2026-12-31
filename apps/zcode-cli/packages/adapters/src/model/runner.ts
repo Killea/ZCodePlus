@@ -85,6 +85,11 @@ export interface AiSdkModelAdapterOptions {
   modelIoFullRetentionEnabled?: boolean;
   /** devin-acp Provider 的宿主侧依赖（MCP 透传、日志）。 */
   devinAcp?: DevinAcpAdapterDeps;
+  /**
+   * 本机 GPU 交接是否正在卸载/恢复模型。缺省不保活（零 I/O）；
+   * 生产由 bootstrap 注入 `isGpuHandoffHolding`，测试按需注入。
+   */
+  gpuHandoffHolding?: () => Promise<boolean>;
 }
 
 export interface CreateAiSdkModelOptions {
@@ -108,6 +113,7 @@ export class AiSdkModelAdapter {
   private readonly streamIdleTimeoutMs: number;
   private modelIoFullRetentionEnabled: boolean;
   private readonly devinAcpDeps?: DevinAcpAdapterDeps;
+  private readonly gpuHandoffHolding?: () => Promise<boolean>;
 
   constructor(options: AiSdkModelAdapterOptions) {
     this.execution = new AiSdkModelExecution(
@@ -137,6 +143,9 @@ export class AiSdkModelAdapter {
     this.streamIdleTimeoutMs = options.streamIdleTimeoutMs ?? DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS;
     this.modelIoFullRetentionEnabled = options.modelIoFullRetentionEnabled ?? false;
     this.devinAcpDeps = options.devinAcp;
+    // 默认不保活（零 I/O）：读助手状态文件由 bootstrap 显式注入，adapter 不自行碰文件系统。
+    // 这样不注入的调用方（含全部既有 adapter 测试）的重试语义与引入前逐字一致，也不依赖本机状态。
+    this.gpuHandoffHolding = options.gpuHandoffHolding;
   }
 
   setModelIoFullRetentionEnabled(enabled: boolean): void {
@@ -377,6 +386,7 @@ export class AiSdkModelAdapter {
       runtime: this.runtime,
       statusSink: this.statusSink,
       modelIoFullRetentionEnabled: this.modelIoFullRetentionEnabled,
+      gpuHandoffHolding: this.gpuHandoffHolding,
     });
   }
 
@@ -399,6 +409,7 @@ export class AiSdkModelAdapter {
       statusSink: this.statusSink,
       streamIdleTimeoutMs: this.streamIdleTimeoutMs,
       modelIoFullRetentionEnabled: this.modelIoFullRetentionEnabled,
+      gpuHandoffHolding: this.gpuHandoffHolding,
     });
   }
 

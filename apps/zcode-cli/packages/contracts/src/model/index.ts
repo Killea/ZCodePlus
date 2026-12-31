@@ -43,11 +43,16 @@ export const ModelRequestSessionType = {
  * - `single-attempt`：本次请求 maxAttempts 收敛为 1，瞬态失败也不重试、首次失败即上抛。
  *   给带 selectionFallback 声明的执行作用域 Selection（如 Highspeed 加速卡）使用：失败后由 core
  *   退回会话模型继续本轮，适配层再按默认 10 次退避重试只会把降级拖到数分钟之后。
+ * - `handoff-hold`：本机 GPU 交接卸载模型期间（control.json 阶段 releasing/running/restoring）
+ *   的保活预算——重试次数无上限，但**失败分类沿用默认表**（不像 `unbounded` 换成 workflow 宽容表），
+ *   真错误仍在默认次数内失败。adapter 在每次重试前重读交接状态决定是否启用，不冻结在请求开始时。
+ *   优先级低于 `single-attempt`：远程加速卡与本地 GPU 无关。
  */
 export const ModelRetryBudget = {
   Default: "default",
   Unbounded: "unbounded",
   SingleAttempt: "single-attempt",
+  HandoffHold: "handoff-hold",
 } as const;
 
 export type ModelRetryBudget = (typeof ModelRetryBudget)[keyof typeof ModelRetryBudget];
@@ -149,6 +154,11 @@ export const ModelRetryReason = {
   InputModalityRepair: "input_modality_repair",
   /** off-peak 闲时排队（429/3105+Retry-After）：豁免重试预算、无限探测（仅 idle plan provider）。 */
   OffpeakQueued: "offpeak_queued",
+  /**
+   * 本机 GPU 交接正在卸载/恢复模型，请求被拒绝后以保活预算等待（docs/chat/gpu-handoff.md）。
+   * 界面据此显示「GPU handoff 中」而不是重试计数。
+   */
+  GpuHandoff: "gpu_handoff",
 } as const;
 
 export type ModelRetryReason = (typeof ModelRetryReason)[keyof typeof ModelRetryReason];

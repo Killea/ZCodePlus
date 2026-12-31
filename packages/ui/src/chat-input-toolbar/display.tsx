@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  zcodeGpuHandoffRetryReasonCode,
   zcodeProviderRuntimeHeadersErrorCode,
   type ZCodeApiRetryStatus,
   type ZCodeConfigOption,
@@ -150,6 +151,10 @@ export function ChatApiRetryStatus({
     // 当前 ZCode Agent 只会推送某一刻的 retryDelayMs 快照，不会每秒递减。
     // 继续把这个值渲染成“X 秒后继续”会给用户造成倒计时在卡住的错觉。
     // 这里先收敛成稳定的重试状态文案，只展示第几次重试。
+    // 本机 GPU 交接卸载模型期间是保活等待，次数无上限：不显示计数，直接说明在等模型回来。
+    if (apiRetry.error === zcodeGpuHandoffRetryReasonCode) {
+      return intl.formatMessage({ id: "chat.apiRetryStatus.gpuHandoff" });
+    }
     const formatter = new Intl.NumberFormat(locale);
     return intl.formatMessage(
       {

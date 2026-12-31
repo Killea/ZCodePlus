@@ -16,6 +16,8 @@ const zhCN: Record<string, string> = {
   "gpu.disable": "解除授权",
   "gpu.retry": "重试恢复",
   "gpu.error": "请求失败，请检查交接状态后重试。",
+  "gpu.other.open": "前往：{title}",
+  "gpu.other.deleted": "持有授权的会话已删除。",
   "codingPlan.credits.title": "加油包",
   "codingPlan.credits.info": "加油包使用说明",
   "codingPlan.credits.rules":
@@ -6556,6 +6558,7 @@ const zhCN: Record<string, string> = {
   "chat.goalVerification.openSummary": "展开摘要",
   "chat.goalBanner.label": "目标",
   "chat.apiRetryStatus": "重新连接中... {attempt}/{maxRetries}",
+  "chat.apiRetryStatus.gpuHandoff": "GPU handoff 中，模型恢复后自动继续",
   "chat.target.title": "目标",
   "chat.target.status.active": "进行中",
   "chat.target.status.paused": "已暂停",

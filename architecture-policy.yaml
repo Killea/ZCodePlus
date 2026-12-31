@@ -310,6 +310,8 @@ modules:
       - packages/ui/src/project-sidebar/index.tsx
       - packages/ui/src/project-sidebar/contract.ts
       - packages/ui/src/project-sidebar/remote-project-connection.ts
+      # 目录 owner 本身：面板类消费者只要 useOptionalProjectDirectory，不该被迫拖进整个侧栏 barrel。
+      - packages/ui/src/project-sidebar/ProjectDirectoryProvider.tsx
       - packages/ui/src/project-sidebar/useSavedWorkflowProjectOptions.ts
       - packages/ui/src/project-sidebar/RemoteProjectMenu.tsx
       - packages/ui/src/project-sidebar/WorkspaceDragOverlay.tsx
@@ -1137,10 +1139,11 @@ modules:
     owner: conversation
 
   # 本机 GPU 交接：只在有助手的本地会话投影授权与作业状态。
+  # 依赖 project-sidebar 是为了用目录树把持有者 ID 解析成标题并跳转，经其公开入口。
   - id: gpu-handoff-panel
     roots: [packages/ui/src/gpu-handoff]
     managed: true
-    requires: [ui, services]
+    requires: [ui, services, project-sidebar]
     publicEntrypoints: [packages/ui/src/gpu-handoff/index.ts, packages/ui/src/gpu-handoff/contract.ts]
     layers: {contract: contract.ts, ui: .}
     layerOrder: [contract, ui]
@@ -2852,3 +2855,7 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/host/windowHostAttachmentRpcPolicy.ts]
     reason: 窗口级 Host attachment 的 ProxyChannel 路由策略：0a1fc56d 源码同步入库（晚于 origin/main 基线）；GPU 交接提交 96457501 为本地 attachment 追加 gpuHandoff 只读路由（docs/chat/gpu-handoff.md；该提交登记了 ui 面板模块但漏登此 host 文件）。服务暴露仍以该文件为单点，不新增 owner 或边界。接管 packages/desktop/src/host 目录需单独的边界整理，不在本次范围内。
+  - id: gpu-handoff-hold-detector
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/adapters/src/model/gpu-handoff-hold.ts]
+    reason: 本机 GPU 交接卸载模型期间的保活判定（docs/chat/gpu-handoff.md「卸载期间其他会话保活」）：只读助手原子写的 control.json 阶段，runner 在每次重试前调用决定是否把默认预算提升为 handoff-hold。只读、无副作用，与同目录 retry-budget.ts / runner-*.ts 同属适配层重试机制。接管 apps/zcode-cli 下的 adapters/src/model 目录需单独的边界整理，不在本次范围内。

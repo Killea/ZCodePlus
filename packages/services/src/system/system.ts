@@ -7,17 +7,25 @@ import type {
 import { ServiceChannels } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
 
-export type GpuHandoffAction = "enable" | "disable" | "retry";
+export type GpuHandoffAction = "enable" | "disable" | "retry" | "release-orphan";
+export interface GpuHandoffChange {
+  action: GpuHandoffAction;
+  revision: string;
+  /** release-orphan 必填：UI 解析不到的持有者会话，Host 核对后以它的名义解除。 */
+  ownerSessionId?: string;
+}
 export interface GpuHandoffSnapshot {
   phase: "available" | "other" | "idle" | "releasing" | "running" | "restoring" | "failed";
   revision: string;
   startedAt?: number;
+  /** 仅 other 阶段：持有授权的会话 ID，供本机目录树解析标题和跳转。 */
+  ownerSessionId?: string;
 }
 
 export interface ISystemService {
   gpuHandoff(request: {
     sessionId: string;
-    change?: { action: GpuHandoffAction; revision: string };
+    change?: GpuHandoffChange;
   }): Promise<GpuHandoffSnapshot | null>;
   info(): Promise<SystemInfo>;
   listIntegratedTerminalShells(): Promise<IntegratedTerminalShellOption[]>;

@@ -2996,6 +2996,9 @@ export const zcodeProviderRuntimeHeadersErrorCode = {
   configInvalid: "request_verification_config_invalid",
 } as const;
 
+/** 本机 GPU 交接卸载模型期间的保活等待（docs/chat/gpu-handoff.md）；界面显示「GPU handoff 中」而非重试计数。 */
+export const zcodeGpuHandoffRetryReasonCode = "fault.local.gpuHandoff" as const;
+
 export const zcodeProviderRuntimeHeadersResponseSchema = z.discriminatedUnion("headersApplied", [
   z
     .object({

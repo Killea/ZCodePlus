@@ -125,6 +125,33 @@ test("only one persistent owner, compare and swap, no model work before permissi
   assert.notEqual((await job(cmd, session).done).code, 0);
   assert.deepEqual(sim.actions, []);
 });
+// 桌面 release-orphan 以持有者名义调 control disable（docs/chat/gpu-handoff.md「定位持有者」）。
+// 助手代码未改：持有者 ID 与版本必须同时正确，忙时仍拒绝，证明 owner 校验没有被绕过。
+test("owner-named disable from another session still honors owner, revision and busy", async (t) => {
+  const { cli, pre, job, read, phase, sim } = await setup(t);
+  assert.equal((await cli("control", "enable", "A", "initial")).code, 0);
+  const { revision } = await read();
+  assert.notEqual((await cli("control", "disable", "B", revision)).code, 0);
+  assert.notEqual((await cli("control", "disable", "A", "initial")).code, 0);
+  assert.equal((await read()).session, "A");
+  const cmd = await pre("sleep 1; exit 0");
+  const j = job(cmd);
+  await phase("running");
+  assert.notEqual((await cli("control", "disable", "A", revision)).code, 0);
+  assert.equal((await j.done).code, 0);
+  await phase("idle");
+  // 作业结束后助手轮换版本，须用最新版本解除，与桌面轮询拿到最新快照后再解除一致。
+  const current = (await read()).revision;
+  assert.notEqual(current, revision);
+  assert.notEqual((await cli("control", "disable", "A", revision)).code, 0);
+  assert.equal((await cli("control", "disable", "A", current)).code, 0);
+  // 解除后助手轮换版本，旧版本随之失效。
+  const after = await read();
+  assert.equal(after.phase, "available");
+  assert.equal(after.session, null);
+  assert.notEqual(after.revision, current);
+  assert.deepEqual(sim.actions, ["/stop", "/start"]);
+});
 test("background barrier, unrelated post, command exits, ticket replay", async (t) => {
   const { cli, pre, hook, job, read, phase, sim } = await setup(t);
   await cli("control", "enable", "A", "initial");

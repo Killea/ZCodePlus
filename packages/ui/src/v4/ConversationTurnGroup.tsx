@@ -19,6 +19,7 @@ import {
 } from "react";
 import { ChevronRightIcon, EyeIcon } from "lucide-react";
 import {
+  zcodeGpuHandoffRetryReasonCode,
   zcodeProviderRuntimeHeadersErrorCode,
   type HighspeedMessageMeta,
   type ZCodeApiRetryStatus,
@@ -223,9 +224,11 @@ function TurnChatLoadingSlot({
   // 其余前两次短暂恢复对用户等价于普通加载；保留 apiRetry 运行态，但只在
   // 第三次重试开始后显示计数。必须在 retry/loading 分支前收敛，否则会留下空 slot，
   // 而不是回退到 ChatLoading。
+  // 本机 GPU 交接卸载模型期间首次就显示：这是状态说明（在等模型回来），不是重试计数。
   const visibleRetryStatus =
     retryStatus &&
     (apiRetry?.reasonCode === zcodeProviderRuntimeHeadersErrorCode.configNetwork ||
+      apiRetry?.reasonCode === zcodeGpuHandoffRetryReasonCode ||
       retryStatus.attempt >= MIN_VISIBLE_API_RETRY_ATTEMPT)
       ? retryStatus
       : null;

@@ -1,4 +1,9 @@
-import type { Logger, ModelStatusSink, ModelTextResult } from "@zcode/contracts";
+import type {
+  Logger,
+  ModelRetryReason as ModelRetryReasonType,
+  ModelStatusSink,
+  ModelTextResult,
+} from "@zcode/contracts";
 import {
   ModelErrorCode,
   ModelProtocolError,
@@ -74,6 +79,8 @@ import {
 } from "./reasoning-history-normalization.js";
 import { admitAttempt, type AttemptAdmission } from "./request-admission.js";
 import {
+  isHandoffHoldRetryBudget,
+  resolveEffectiveRetryBudget,
   retryAttemptLoopContinues,
   retryBudgetAllows,
   retryBudgetMaxAttempts,
@@ -90,10 +97,14 @@ export async function runGenerateText(input: {
   runtime: AiSdkModelRuntime;
   statusSink?: ModelStatusSink;
   modelIoFullRetentionEnabled: boolean;
+  /** 缺省为「没有交接」：不传则重试语义与引入前逐字一致。adapter 层总会长传。 */
+  gpuHandoffHolding?: () => Promise<boolean>;
 }): Promise<ModelTextResult> {
-  // 重试预算档位：workflow actor 的请求带 unbounded，
-  // 只放宽瞬态失败的放弃条件；状态事件里的 maxAttempts 以 0 表示无上限。
-  const retryBudget = input.request.modelRetryBudget;
+  // 重试预算档位：workflow actor 的请求带 unbounded，只放宽瞬态失败的放弃条件；状态事件里的
+  // maxAttempts 以 0 表示无上限。每次失败后按本机 GPU 交接状态重估：交接中把默认预算提升为
+  // 保活（无限次、默认失败表），不冻结在请求开始时，所以请求先开始、交接后发生同样被覆盖。
+  const gpuHandoffHolding = input.gpuHandoffHolding ?? (() => Promise.resolve(false));
+  let retryBudget = input.request.modelRetryBudget;
   const statusMaxAttempts = (extraAttempts: number): number =>
     retryBudgetMaxAttempts(retryBudget, input.retry.maxAttempts + extraAttempts);
   const baseStatusContext = createStatusContext({
@@ -463,6 +474,12 @@ export async function runGenerateText(input: {
           ),
         };
       }
+      // 本机 GPU 交接中：模型被卸载，所有会话的请求都被拒绝。只看系统是否处于交接中，不看失败
+      // 类型——真的做了卸载。single-attempt 与 unbounded 原样保留。
+      retryBudget = resolveEffectiveRetryBudget(
+        input.request.modelRetryBudget,
+        await gpuHandoffHolding(),
+      );
       const canRetryWithFailurePolicy =
         offPeak?.kind === "queued"
           ? true
@@ -618,6 +635,7 @@ export async function runGenerateText(input: {
         requestHeaders,
         responseHeaders,
         admission,
+        isHandoffHoldRetryBudget(retryBudget) ? ModelRetryReason.GpuHandoff : undefined,
       );
 
       // 退避期间不持票：槽位让给别人，重试再准入。
@@ -755,6 +773,8 @@ async function publishRetryScheduledStatus(
   requestHeaders: Record<string, string>,
   responseHeaders: Record<string, string>,
   admission?: AttemptAdmission,
+  // 本机 GPU 交接中把 reason 标成 gpu_handoff：界面显示「GPU handoff 中」而非重试计数。
+  retryReason?: ModelRetryReasonType,
 ): Promise<void> {
   await publishModelStatus(
     {
@@ -763,7 +783,7 @@ async function publishRetryScheduledStatus(
       delayMs,
       message: failure.message,
       nextAttempt: attempt + 1,
-      reason: failure.retryReason,
+      reason: retryReason ?? failure.retryReason,
       requestHeaderCount: Object.keys(requestHeaders).length,
       requestHeaders,
       responseHeaderCount: Object.keys(responseHeaders).length,

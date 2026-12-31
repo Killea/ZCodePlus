@@ -4,6 +4,7 @@ export * from "./model-execution.js";
 export * from "./runner.js";
 export * from "./model.js";
 export * from "./retry-policy.js";
+export { gpuHandoffControlPath, isGpuHandoffHolding } from "./gpu-handoff-hold.js";
 export * from "./workflow-model-failure-policy.js";
 export * from "./transform.js";
 export * from "./tool-transform.js";

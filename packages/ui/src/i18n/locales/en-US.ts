@@ -16,6 +16,8 @@ const enUS: Record<string, string> = {
   "gpu.disable": "Release control",
   "gpu.retry": "Retry recovery",
   "gpu.error": "Request failed. Check the handoff status and try again.",
+  "gpu.other.open": "Go to: {title}",
+  "gpu.other.deleted": "The session holding this authorization was deleted.",
   "codingPlan.credits.title": "Credits packs",
   "codingPlan.credits.info": "Credits usage information",
   "codingPlan.credits.rules":
@@ -7038,6 +7040,7 @@ const enUS: Record<string, string> = {
   "chat.goalVerification.openSummary": "Expand summary",
   "chat.goalBanner.label": "Goal",
   "chat.apiRetryStatus": "Reconnecting... {attempt}/{maxRetries}",
+  "chat.apiRetryStatus.gpuHandoff": "GPU handoff in progress — resumes when the model is back",
   "chat.target.title": "Goal",
   "chat.target.status.active": "Active",
   "chat.target.status.paused": "Paused",

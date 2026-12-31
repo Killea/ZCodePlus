@@ -39,8 +39,29 @@ try {
   await phase("idle");
   await page.locator("#switch").click();
   await phase("other");
-  assert.equal(await panel.getByRole("button").count(), 0);
+  // 夹具没有目录 owner，面板把持有者视为已删除：显示提示并提供解除（GPU01b）。
+  await panel.getByTestId("gpu-handoff-owner-gone").waitFor({ timeout: 5000 });
+  assert.equal(await panel.getByRole("button").count(), 1);
+  await panel.getByTestId("gpu-handoff-release-orphan").click();
+  await phase("available");
+  {
+    const writes = await page.evaluate(() => window.__gpuWrites);
+    const last = writes[writes.length - 1];
+    assert.equal(last.action, "release-orphan");
+    assert.equal(last.sessionId, "B");
+    assert.equal(last.ownerSessionId, "A");
+  }
+  // B 现在可以启用，证明解除生效。
+  await panel.getByRole("button").click();
+  await phase("idle");
   await page.locator("#switch").click();
+  await phase("other");
+  await page.locator("#switch").click();
+  await phase("idle");
+  // 手机只读形态：idle 面板仍显示但没有操作按钮。
+  await page.locator("#mobile").click();
+  assert.equal(await panel.getByRole("button").count(), 0);
+  await page.locator("#mobile").click();
   await phase("idle");
   for (const [width, theme] of [
     [820, "light"],

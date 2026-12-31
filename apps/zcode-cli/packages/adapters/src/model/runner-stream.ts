@@ -1,5 +1,10 @@
 import type { TextStreamPart, ToolSet } from "ai";
-import type { Logger, ModelStatusSink, ModelStreamEvent } from "@zcode/contracts";
+import type {
+  Logger,
+  ModelStatusSink,
+  ModelStreamEvent,
+  ModelRetryReason as ModelRetryReasonType,
+} from "@zcode/contracts";
 import {
   ModelErrorCode,
   ModelFailureReason as ModelFailureReasonValue,
@@ -57,6 +62,8 @@ import {
 import { sanitizeModelNetworkHeaders } from "./runner-network-headers.js";
 import { admitAttempt, type AttemptAdmission } from "./request-admission.js";
 import {
+  isHandoffHoldRetryBudget,
+  resolveEffectiveRetryBudget,
   retryAttemptLoopContinues,
   retryBudgetAllows,
   retryBudgetMaxAttempts,
@@ -122,10 +129,14 @@ export async function* runStreamText(input: {
   statusSink?: ModelStatusSink;
   streamIdleTimeoutMs: number;
   modelIoFullRetentionEnabled: boolean;
+  /** 缺省为「没有交接」：不传则重试语义与引入前逐字一致。adapter 层总会长传。 */
+  gpuHandoffHolding?: () => Promise<boolean>;
 }): AsyncGenerator<ModelStreamEvent> {
   // 重试预算档位：只放宽瞬态失败的放弃条件；
   // `emittedRetryBoundaryEvent` 之后不重试的规则不变。状态事件 maxAttempts 以 0 表示无上限。
-  const retryBudget = input.request.modelRetryBudget;
+  // 每次连接期失败后按本机 GPU 交接状态重估，不冻结在请求开始时（见下方 catch 分支）。
+  const gpuHandoffHolding = input.gpuHandoffHolding ?? (() => Promise.resolve(false));
+  let retryBudget = input.request.modelRetryBudget;
   const statusMaxAttempts = (extraAttempts: number): number =>
     retryBudgetMaxAttempts(retryBudget, input.retry.maxAttempts + extraAttempts);
   const baseStatusContext = createStatusContext({
@@ -857,6 +868,12 @@ export async function* runStreamText(input: {
       const responseHeaders = sanitizeModelNetworkHeaders(
         getResponseHeaders(unwrapRetryError(error)),
       );
+      // 本机 GPU 交接中：模型被卸载，连接期请求都被拒绝。只看系统是否处于交接中，不看失败类型。
+      // 可见输出后不重放的规则在闸门里仍优先，handoff 不会改变它。
+      retryBudget = resolveEffectiveRetryBudget(
+        input.request.modelRetryBudget,
+        await gpuHandoffHolding(),
+      );
       const failureDecision = resolveStreamFailureDecision({
         attempt: retryBudgetAttempt,
         emittedRetryBoundaryEvent,
@@ -1014,6 +1031,7 @@ export async function* runStreamText(input: {
         requestHeaders,
         responseHeaders,
         admission,
+        isHandoffHoldRetryBudget(retryBudget) ? ModelRetryReason.GpuHandoff : undefined,
       );
       // 退避期间不持票：槽位让给别人，重试再准入。
       admission.release();
@@ -1825,6 +1843,8 @@ async function publishRetryScheduledStatus(
   requestHeaders: Record<string, string>,
   responseHeaders: Record<string, string>,
   admission?: AttemptAdmission,
+  // 本机 GPU 交接中把 reason 标成 gpu_handoff：界面显示「GPU handoff 中」而非重试计数。
+  retryReason?: ModelRetryReasonType,
 ): Promise<void> {
   await publishModelStatus(
     {
@@ -1833,7 +1853,7 @@ async function publishRetryScheduledStatus(
       delayMs,
       message: failure.message,
       nextAttempt: attempt + 1,
-      reason: failure.retryReason,
+      reason: retryReason ?? failure.retryReason,
       requestHeaderCount: Object.keys(requestHeaders).length,
       requestHeaders,
       responseHeaderCount: Object.keys(responseHeaders).length,

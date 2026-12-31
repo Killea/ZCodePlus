@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ModelFailureReason, ModelRetryBudget, type ModelNetworkStatusEvent } from "@zcode/contracts";
+import {
+  ModelFailureReason,
+  ModelRetryBudget,
+  ModelRetryReason,
+  type ModelNetworkStatusEvent,
+} from "@zcode/contracts";
 import type { AiSdkModelRuntime } from "../src/model/runner-runtime.js";
 import { executeAdapterGenerateText, executeAdapterStreamText } from "./test-adapter-model.js";
 import {
@@ -9,8 +14,10 @@ import {
 import { AiSdkModelAdapterError } from "../src/model/errors.js";
 import { ProviderBusinessError } from "../src/model/model-execution.js";
 import {
+  isHandoffHoldRetryBudget,
   isSingleAttemptRetryBudget,
   isUnboundedRetryBudget,
+  resolveEffectiveRetryBudget,
   resolveRetryOptionsForBudget,
   retryAttemptLoopContinues,
   retryBudgetAllows,
@@ -65,6 +72,189 @@ describe("retry budget predicates", () => {
     ).toBe(false);
     expect(retryBudgetMaxAttempts(ModelRetryBudget.SingleAttempt, SINGLE_ATTEMPT_MAX_ATTEMPTS)).toBe(
       1,
+    );
+  });
+});
+
+// docs/chat/gpu-handoff.md「卸载期间其他会话保活」：handoff-hold 只放开次数，失败分类沿用默认表；
+// 由 adapter 在每次失败后按本机 GPU 交接状态实时决定，不冻结在请求开始时。
+describe("retry budget predicates for handoff-hold", () => {
+  it("handoff-hold is limitless like unbounded but is a distinct budget", () => {
+    expect(isHandoffHoldRetryBudget(ModelRetryBudget.HandoffHold)).toBe(true);
+    expect(isUnboundedRetryBudget(ModelRetryBudget.HandoffHold)).toBe(false);
+    expect(retryBudgetAllows(ModelRetryBudget.HandoffHold, 1_000, 3)).toBe(true);
+    expect(retryAttemptLoopContinues(ModelRetryBudget.HandoffHold, 1_000, 3)).toBe(true);
+    expect(retryBudgetMaxAttempts(ModelRetryBudget.HandoffHold, 11)).toBe(UNBOUNDED_RETRY_MAX_ATTEMPTS);
+  });
+
+  it("resolveEffectiveRetryBudget only promotes the default budget while holding", () => {
+    expect(resolveEffectiveRetryBudget(undefined, false)).toBe(undefined);
+    expect(resolveEffectiveRetryBudget(undefined, true)).toBe(ModelRetryBudget.HandoffHold);
+    expect(resolveEffectiveRetryBudget(ModelRetryBudget.Default, true)).toBe(
+      ModelRetryBudget.HandoffHold,
+    );
+    // 远程加速卡与本地 GPU 无关：single-attempt 优先级更高，不被覆盖。
+    expect(resolveEffectiveRetryBudget(ModelRetryBudget.SingleAttempt, true)).toBe(
+      ModelRetryBudget.SingleAttempt,
+    );
+    // workflow 已是无限且自带失败表，保持不变。
+    expect(resolveEffectiveRetryBudget(ModelRetryBudget.Unbounded, true)).toBe(
+      ModelRetryBudget.Unbounded,
+    );
+  });
+});
+
+describe("AiSdkModelAdapter while a GPU handoff is holding the model", () => {
+  const HOLDING = () => Promise.resolve(true);
+  const NOT_HOLDING = () => Promise.resolve(false);
+
+  it("generateText keeps retrying connection refusals far past maxAttempts until the model is back", async () => {
+    let attempts = 0;
+    const statusEvents: ModelNetworkStatusEvent[] = [];
+    const adapter = new AiSdkModelAdapter({
+      registry: registry(),
+      retry: RETRY,
+      gpuHandoffHolding: HOLDING,
+      runtime: generateRuntime(async () => {
+        attempts += 1;
+        if (attempts <= TRANSIENT_FAILURES_BEYOND_BUDGET) {
+          // ninfer 卸载后 listener 不监听：连接被拒，分类为可重试的网络错误。
+          throw apiError("connect ECONNREFUSED 127.0.0.1:8080", {
+            isRetryable: true,
+            statusCode: 0,
+          });
+        }
+        return { text: "recovered", finishReason: "stop", usage: usage(1, 1) } as never;
+      }),
+    });
+    const result = await executeAdapterGenerateText(adapter, {
+      providerId: "test" as never,
+      modelId: "model-a" as never,
+      messages: [{ role: "user", content: "Ping" }],
+      statusSink: { publish: (event) => void statusEvents.push(event) },
+    });
+    expect(result.text).toBe("recovered");
+    expect(attempts).toBe(TRANSIENT_FAILURES_BEYOND_BUDGET + 1);
+    const scheduled = statusEvents.filter((event) => event.type === "model_retry_scheduled");
+    expect(scheduled).toHaveLength(TRANSIENT_FAILURES_BEYOND_BUDGET);
+    // 交接中 reason 标成 gpu_handoff，界面据此显示「GPU handoff 中」而非重试计数。
+    expect(new Set(scheduled.map((event) => event.reason))).toEqual(
+      new Set([ModelRetryReason.GpuHandoff]),
+    );
+  });
+
+  it("generateText still gives up on a retryable failure once the handoff ends", async () => {
+    let attempts = 0;
+    let holding = true;
+    const adapter = new AiSdkModelAdapter({
+      registry: registry(),
+      retry: RETRY,
+      gpuHandoffHolding: () => Promise.resolve(holding),
+      runtime: generateRuntime(async () => {
+        attempts += 1;
+        // 前 10 次在交接中（已超过默认上限 3）；第 10 次失败后交接结束（failed 也算结束）。
+        // 模型回来了还在失败就是真失败：请求已用的次数超过默认上限，不再重试。
+        if (attempts === 10) holding = false;
+        throw apiError("connect ECONNREFUSED", { isRetryable: true, statusCode: 0 });
+      }),
+    });
+    await expect(
+      executeAdapterGenerateText(adapter, {
+        providerId: "test" as never,
+        modelId: "model-a" as never,
+        messages: [{ role: "user", content: "Ping" }],
+      }),
+    ).rejects.toBeInstanceOf(AiSdkModelAdapterError);
+    expect(attempts).toBe(10);
+  });
+
+  it("generateText keeps the default failure table while holding: a non-retryable failure stops at once", async () => {
+    let attempts = 0;
+    const adapter = new AiSdkModelAdapter({
+      registry: registry(),
+      retry: RETRY,
+      gpuHandoffHolding: HOLDING,
+      runtime: generateRuntime(async () => {
+        attempts += 1;
+        // 永久失败（如鉴权）：默认表下不可重试，handoff-hold 不会像 unbounded 那样换表放行。
+        throw apiError("unauthorized", { isRetryable: false, statusCode: 401 });
+      }),
+    });
+    await expect(
+      executeAdapterGenerateText(adapter, {
+        providerId: "test" as never,
+        modelId: "model-a" as never,
+        messages: [{ role: "user", content: "Ping" }],
+      }),
+    ).rejects.toBeInstanceOf(AiSdkModelAdapterError);
+    expect(attempts).toBe(1);
+  });
+
+  it("generateText without a handoff keeps the default budget untouched", async () => {
+    let attempts = 0;
+    const adapter = new AiSdkModelAdapter({
+      registry: registry(),
+      retry: RETRY,
+      gpuHandoffHolding: NOT_HOLDING,
+      runtime: generateRuntime(async () => {
+        attempts += 1;
+        throw apiError("connect ECONNREFUSED", { isRetryable: true, statusCode: 0 });
+      }),
+    });
+    await expect(
+      executeAdapterGenerateText(adapter, {
+        providerId: "test" as never,
+        modelId: "model-a" as never,
+        messages: [{ role: "user", content: "Ping" }],
+      }),
+    ).rejects.toBeInstanceOf(AiSdkModelAdapterError);
+    expect(attempts).toBe(RETRY.maxAttempts);
+  });
+
+  it("streamText keeps retrying connection refusals before any visible output while holding", async () => {
+    let attempts = 0;
+    const statusEvents: ModelNetworkStatusEvent[] = [];
+    const adapter = new AiSdkModelAdapter({
+      registry: registry(),
+      retry: RETRY,
+      gpuHandoffHolding: HOLDING,
+      runtime: {
+        generateText() {
+          throw new Error("not used");
+        },
+        streamText() {
+          attempts += 1;
+          if (attempts <= TRANSIENT_FAILURES_BEYOND_BUDGET) {
+            return {
+              fullStream: failingStream(
+                apiError("connect ECONNREFUSED", { isRetryable: true, statusCode: 0 }),
+              ),
+            } as never;
+          }
+          return {
+            fullStream: stream([
+              { type: "text-delta", id: "text-1", text: "done" },
+              { type: "finish", finishReason: "stop", totalUsage: usage(1, 1) },
+            ]),
+          } as never;
+        },
+      },
+    });
+    const texts: string[] = [];
+    for await (const event of executeAdapterStreamText(adapter, {
+      providerId: "test" as never,
+      modelId: "model-a" as never,
+      messages: [{ role: "user", content: "Ping" }],
+      statusSink: { publish: (event) => void statusEvents.push(event) },
+    })) {
+      if (event.type === "text_delta") texts.push(event.text);
+    }
+    expect(texts).toEqual(["done"]);
+    expect(attempts).toBe(TRANSIENT_FAILURES_BEYOND_BUDGET + 1);
+    const scheduled = statusEvents.filter((event) => event.type === "model_retry_scheduled");
+    expect(scheduled).toHaveLength(TRANSIENT_FAILURES_BEYOND_BUDGET);
+    expect(new Set(scheduled.map((event) => event.reason))).toEqual(
+      new Set([ModelRetryReason.GpuHandoff]),
     );
   });
 });

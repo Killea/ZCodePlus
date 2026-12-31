@@ -5,6 +5,7 @@ import {
   AiSdkModelAdapter,
   type AiSdkModelExecutionConfig,
   type EnvRecord,
+  isGpuHandoffHolding,
 } from "@zcode/adapters/model";
 import type { Logger, McpServerConfig, ModelStatusSink } from "@zcode/contracts";
 
@@ -41,6 +42,9 @@ export function createModelAdapter(options: CreateModelAdapterOptions): AiSdkMod
     modelIoFullRetentionEnabled: options.modelIoFullRetentionEnabled,
     streamIdleTimeoutMs: options.streamIdleTimeoutMs,
     statusSink: options.statusSink,
+    // 本机 GPU 交接卸载模型期间全员保活（docs/chat/gpu-handoff.md）：adapter 默认不读文件，
+    // 由这里注入唯一的判定源——助手原子写的 control.json。
+    gpuHandoffHolding: isGpuHandoffHolding,
     ...(options.listMcpServers || options.workingDirectory
       ? {
           devinAcp: {

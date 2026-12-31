@@ -66,7 +66,11 @@ export { IGitService } from "./git/git.js";
 export { IGitCheckpointService } from "./git/gitCheckpoint.js";
 
 // System service — ISystemService is both a type (interface) and value (descriptor)
-export type { GpuHandoffAction, GpuHandoffSnapshot } from "./system/system.js";
+export type {
+  GpuHandoffAction,
+  GpuHandoffChange,
+  GpuHandoffSnapshot,
+} from "./system/system.js";
 export { ISystemService } from "./system/system.js";
 
 // Terminal service — ITerminalService is both a type (interface) and value (descriptor)

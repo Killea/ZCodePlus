@@ -443,6 +443,10 @@ function modelRetryReasonCode(
     case "reasoning_signature_repair":
     case "input_modality_repair":
       return "fault.provider.requestFailed";
+    // 本机 GPU 交接卸载模型期间的保活等待（docs/chat/gpu-handoff.md）：专属 code，
+    // 界面据此显示「GPU handoff 中」而不是重试计数 N/N。
+    case "gpu_handoff":
+      return "fault.local.gpuHandoff";
   }
 }
 

@@ -56,8 +56,11 @@ const gpuRequest = z
     sessionId: z.string().regex(/^[a-zA-Z0-9_.:-]{1,200}$/),
     change: z
       .object({
-        action: z.enum(["enable", "disable", "retry"]),
+        action: z.enum(["enable", "disable", "retry", "release-orphan"]),
         revision: z.union([z.literal("initial"), z.string().uuid()]),
+        // release-orphan 专用：UI 看到的持有者。Host 只在它与 control.json 当前持有者一致时转发，
+        // 持有者刚换人则拒绝，避免以旧持有者名义解除新持有者的授权。
+        ownerSessionId: z.string().regex(/^[a-zA-Z0-9_.:-]{1,200}$/).optional(),
       })
       .strict()
       .optional(),
@@ -406,10 +409,33 @@ export function createSystemService(options: CreateSystemServiceOptions = {}): I
       }
       if (change) {
         // Helper 是唯一写者。固定路径、参数和版本，拒绝通过 RPC 执行任意命令。
+        // release-orphan 以持有者名义调用：先核对 control.json 当前持有者与请求一致，
+        // 否则任何会话都能借旧持有者 ID 解除新持有者的授权。
+        let owner = sessionId;
+        if (change.action === "release-orphan") {
+          if (!change.ownerSessionId || change.ownerSessionId === sessionId)
+            throw new Error("gpu_handoff_change_rejected");
+          let current;
+          try {
+            current = gpuControl.parse(
+              JSON.parse(await readFile(join(dir, "state", "control.json"), "utf8")),
+            );
+          } catch {
+            throw new Error("gpu_handoff_change_rejected");
+          }
+          if (current.session !== change.ownerSessionId || current.revision !== change.revision)
+            throw new Error("gpu_handoff_change_rejected");
+          owner = change.ownerSessionId;
+        }
         try {
           await promisify(execFile)(
             join(homedir(), ".local", "bin", "gpu-handoff"),
-            ["control", change.action, sessionId, change.revision],
+            [
+              "control",
+              change.action === "release-orphan" ? "disable" : change.action,
+              owner,
+              change.revision,
+            ],
             { timeout: 5000, maxBuffer: 4096, cwd: homedir() },
           );
         } catch {
@@ -427,7 +453,9 @@ export function createSystemService(options: CreateSystemServiceOptions = {}): I
         throw new Error("gpu_handoff_invalid_control");
       }
       const { revision, startedAt, guardian, phase } = control;
-      if (control.session && control.session !== sessionId) return { phase: "other", revision };
+      // 其他会话阶段附带持有者 ID，仅供本机目录树解析标题和跳转。
+      if (control.session && control.session !== sessionId)
+        return { phase: "other", revision, ownerSessionId: control.session };
       // 守护进程异常消失时只投影可重试状态，助手仍须取得 flock 并复核子进程。
       const lost = guardian && phase !== "failed" && !(await gpuGuardianAlive(guardian));
       return { phase: lost ? "failed" : phase, revision, startedAt };

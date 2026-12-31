@@ -254,7 +254,14 @@ export function useGpuHandoff(sessionId: string) {
     try {
       const next = await systemService.gpuHandoff({
         sessionId,
-        change: { action, revision: snapshot.revision },
+        change: {
+          action,
+          revision: snapshot.revision,
+          // release-orphan 以持有者名义解除，Host 核对它仍是当前持有者才转发。
+          ...(action === "release-orphan" && snapshot.ownerSessionId
+            ? { ownerSessionId: snapshot.ownerSessionId }
+            : {}),
+        },
       });
       if (run === sequence.current) setSnapshot(next);
     } catch {

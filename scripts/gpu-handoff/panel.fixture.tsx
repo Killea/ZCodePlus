@@ -7,19 +7,38 @@ import { ZCodeIntlProvider } from "@/i18n/IntlProvider.js";
 import type { IServiceAccessor, ISystemService } from "@zcode/services";
 let session: string | null = null;
 let phase = "idle";
+// 夹具记录 Host 收到的写请求，供浏览器脚本断言 release-orphan 携带了正确的持有者。
+const writes: { action: string; sessionId: string; ownerSessionId?: string }[] = [];
 const services = {
   systemService: {
     async gpuHandoff({ sessionId, change }: Parameters<ISystemService["gpuHandoff"]>[0]) {
-      if (change?.action === "enable" && !session) session = sessionId;
-      if (change?.action === "disable" && session === sessionId) session = null;
+      if (change) {
+        writes.push({
+          action: change.action,
+          sessionId,
+          ...(change.ownerSessionId ? { ownerSessionId: change.ownerSessionId } : {}),
+        });
+        // 与 Host 一致：release-orphan 只在携带的持有者仍是当前持有者时生效。
+        if (change.action === "release-orphan") {
+          if (session && session === change.ownerSessionId) session = null;
+        } else if (change.action === "enable" && !session) session = sessionId;
+        else if (change.action === "disable" && session === sessionId) session = null;
+      }
       return {
         phase: !session ? "available" : session === sessionId ? phase : "other",
         revision: "initial",
         startedAt: Date.now() - 4023000,
+        ...(!session || session === sessionId ? {} : { ownerSessionId: session }),
       };
     },
   },
 } as unknown as IServiceAccessor;
+declare global {
+  interface Window {
+    __gpuWrites?: typeof writes;
+  }
+}
+window.__gpuWrites = writes;
 function Demo() {
   const [sid, setSid] = useState("A");
   const [generation, refresh] = useState(0);
