@@ -49,6 +49,12 @@ export async function persistUserPrompt(
      * 冷恢复据此还原「queue=独立轮 / guide=内联当前轮」的切分，与 live 结构一致。
      */
     steerDelivery?: "guide" | "queue";
+    /**
+     * runtime 代用户发出的「继续」指令（重复循环预算耗尽后，model-anomaly-fallbacks.md §5.5）：
+     * 落 metadata.systemAutoSent，冷恢复 synthesis 据此给 TurnSteerDrained 打同一标记，投影渲染
+     * 不可编辑 user 行 + 「系统自动发送」尾巴；模型只收到正文，尾巴是 UI 渲染层标记。
+     */
+    systemAutoSent?: boolean;
     inputPresentation?: RuntimeInputPresentation;
     /**
      * （promotion 原子性）：给定账本 id 且 store 支持时，账本置 promoted
@@ -106,6 +112,7 @@ export async function persistUserPrompt(
     tools,
     ...(options?.inputPresentation ||
     options?.steerDelivery ||
+    options?.systemAutoSent ||
     options?.clientId ||
     options?.intent ||
     options?.executionKind ||
@@ -113,6 +120,7 @@ export async function persistUserPrompt(
       ? {
           metadata: {
             ...(options?.steerDelivery ? { turnSteerDelivery: options.steerDelivery } : {}),
+            ...(options?.systemAutoSent ? { systemAutoSent: true } : {}),
             ...(options?.inputPresentation ? { inputPresentation: options.inputPresentation } : {}),
             ...(options?.intent ? { inputIntent: options.intent } : {}),
             ...(conversationInputIntent ? { conversationInputIntent } : {}),

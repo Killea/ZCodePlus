@@ -159,6 +159,9 @@ export const userInputRowSchema = z.object({
   workflowLaunch: workflowLaunchMetaSchema.optional(),
   // 经 turn-steer 注入（guideModeTurnSteer）。
   guided: z.literal(true).optional(),
+  // runtime 代用户发出的「继续」指令（重复循环预算耗尽，model-anomaly-fallbacks.md §5.5）：
+  // UI 渲染不可编辑 user 行 + 「系统自动发送」尾巴；模型只收到 text，尾巴是渲染层标记。
+  systemAutoSent: z.boolean().optional(),
   // 本轮显式携带的全局记忆 id（有序）；仅用于历史消息回显，缺省兼容旧快照。
   includedGlobalMemoryIds: z
     .array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/))

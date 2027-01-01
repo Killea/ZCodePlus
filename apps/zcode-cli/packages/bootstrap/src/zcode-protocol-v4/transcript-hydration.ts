@@ -1418,6 +1418,18 @@ function steerDeliveryOfMessage(message: MessageWithParts): "guide" | "queue" | 
 }
 
 /**
+ * runtime 代用户发出的「继续」指令（重复循环预算耗尽，model-anomaly-fallbacks.md §5.5）：
+ * persistUserPrompt 落 metadata.systemAutoSent，冷恢复 synthesis 据此给 TurnSteerDrained 打
+ * 同一标记，投影渲染不可编辑 user 行 + 「系统自动发送」尾巴，与 live 一致。
+ */
+function systemAutoSentOfMessage(message: MessageWithParts): boolean {
+  if (message.info.role !== "user") return false;
+  const metadata = (message.info as { metadata?: unknown }).metadata;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
+  return (metadata as Record<string, unknown>).systemAutoSent === true;
+}
+
+/**
  * 轮边界判定：真实 user starter（guide steer 除外——内联当前轮）或 model-only
  * 唤醒触发（background wake / goal continuation 各开一轮）。
  * active loop 内消费的通知由 shared policy 按持久化 inputPresentation 保留在原轮，
@@ -1594,6 +1606,7 @@ function collectTurnOutput(options: {
               messageId: String(message.info.id),
               text: textOfMessage(message.parts),
               delivery: "guide",
+              ...(systemAutoSentOfMessage(message) ? { systemAutoSent: true } : {}),
               ...(intent ? { intent } : {}),
             },
           ],

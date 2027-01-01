@@ -17,6 +17,7 @@ import type { ModelMessageContent, ModelMessageContentBlock } from "@zcode/contr
 import type { ModelInputMessage, RuntimeMessageEntry } from "../../agent/message-history.js";
 import {
   OUTPUT_TOKEN_CONTINUATION_SOURCE,
+  REPETITION_LOOP_NUDGE_SOURCE,
   cloneModelInputMessage,
   toModelToolCall,
   cloneModelMessageContent,
@@ -361,6 +362,7 @@ function separateUserTextBeforeUserInput(
     if (
       !isUserInputMessage(entry) &&
       !isOutputTokenContinuation(entry) &&
+      !isRepetitionLoopNudge(entry) &&
       !isCompactFileRestoreEntry(entry)
     ) {
       continue;
@@ -380,6 +382,13 @@ function isOutputTokenContinuation(entry: ProjectedRuntimeMessageEntry): boolean
   return (
     !isRuntimeAttachmentEntry(entry) && entry.metadata?.source === OUTPUT_TOKEN_CONTINUATION_SOURCE
   );
+}
+
+// 重复循环预算耗尽后系统代用户注入的「继续」指令（model-anomaly-fallbacks.md §5.5），与
+// output_token_continuation 同属 runtime 代发的续写提示：不算用户输入，但也会直接接在 user
+// 文本后面，按 metadata.source 识别并补换行，判据与 live 一致。
+function isRepetitionLoopNudge(entry: ProjectedRuntimeMessageEntry): boolean {
+  return !isRuntimeAttachmentEntry(entry) && entry.metadata?.source === REPETITION_LOOP_NUDGE_SOURCE;
 }
 
 function startsWithText(content: ModelMessageContent): boolean {

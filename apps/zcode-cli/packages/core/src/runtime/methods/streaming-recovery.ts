@@ -244,29 +244,18 @@ export async function recoverPartialAssistantOutputFailure(input: {
     input.error,
     recoveryAttempt,
   );
-  await input.runtime.persistAssistantMessage(
-    input.options.assistantMessageId,
-    input.state.currentUserMessageId,
-    input.assistantCreatedAt,
-    {
-      completed: Date.now(),
-      error: {
-        name: STREAM_RECOVERY_DISCARDED_ERROR_NAME,
-        data: {
-          message: "Partial assistant output was discarded before a streaming retry.",
-          retryNumber: recoveryAttempt.retryNumber,
-        },
-      },
-      finish: STREAM_RECOVERY_DISCARDED_FINISH,
+  await persistDiscardedAssistantTail({
+    assistantMessageId: input.options.assistantMessageId,
+    assistantCreatedAt: input.assistantCreatedAt,
+    discardErrorData: {
+      message: "Partial assistant output was discarded before a streaming retry.",
+      retryNumber: recoveryAttempt.retryNumber,
     },
-    input.options.traceContext,
-    input.options.model,
-  );
-  input.state.modelResponse = "";
-  input.state.modelStepCount += 1;
-  recordModelHistoryRound(input.state);
-  input.state.turnMachine = new TurnMachineImpl(input.state.turnMachine.receiveModelResponse(""));
-  input.state.turnMachine = new TurnMachineImpl(input.state.turnMachine.aggregateResults());
+    model: input.options.model,
+    runtime: input.runtime,
+    state: input.state,
+    traceContext: input.options.traceContext,
+  });
   await emitStreamRecoveryRetryEvents(input.runtime, input.state, input.options, {
     ...recoveryAttempt,
     discardedReasoningBytes: input.discardedReasoningBytes,
@@ -276,6 +265,44 @@ export async function recoverPartialAssistantOutputFailure(input: {
   });
   input.state.turnAbortSignal.removeEventListener("abort", input.turnAbortListener);
   return true;
+}
+
+/**
+ * 丢弃未提交 assistant tail 的公共清理：persist 为 discarded + 重置 turn 状态（modelResponse、
+ * modelStepCount、historyRound 与 turnMachine）。不含预算占用与 StreamRecovery 事件——那些由调用方
+ * 按各自语义决定是否发；stream recovery 与重复循环用户级兜底（model-anomaly-fallbacks.md §5.5）
+ * 共用这一段，避免两条丢弃路径各写各的。
+ */
+export async function persistDiscardedAssistantTail(input: {
+  assistantMessageId: MessageId;
+  assistantCreatedAt: number;
+  /** 写进 discarded assistant 的 error.data；各调用方按语义给出 reason 与是否带 retryNumber。 */
+  discardErrorData: Record<string, unknown>;
+  model: Model;
+  runtime: AgentRuntimeInternal;
+  state: RegularTurnLoopState;
+  traceContext: TraceContext;
+}): Promise<void> {
+  await input.runtime.persistAssistantMessage(
+    input.assistantMessageId,
+    input.state.currentUserMessageId,
+    input.assistantCreatedAt,
+    {
+      completed: Date.now(),
+      error: {
+        name: STREAM_RECOVERY_DISCARDED_ERROR_NAME,
+        data: input.discardErrorData,
+      },
+      finish: STREAM_RECOVERY_DISCARDED_FINISH,
+    },
+    input.traceContext,
+    input.model,
+  );
+  input.state.modelResponse = "";
+  input.state.modelStepCount += 1;
+  recordModelHistoryRound(input.state);
+  input.state.turnMachine = new TurnMachineImpl(input.state.turnMachine.receiveModelResponse(""));
+  input.state.turnMachine = new TurnMachineImpl(input.state.turnMachine.aggregateResults());
 }
 
 function createPreviousMessageRecoveryAnchorId(assistantMessageId: MessageId): string {

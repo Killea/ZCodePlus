@@ -653,6 +653,12 @@ export interface TurnSteerDrainedPayload {
     delivery?: TurnSteerDeliveryMode;
     intent?: TurnInputIntentMetadata;
     toolDisallowlist?: readonly string[];
+    /**
+     * 这条「用户」消息并非用户本人输入，而是 runtime 代发的（如重复循环预算耗尽后的
+     * 「继续」指令，model-anomaly-fallbacks.md §5.5）。投影据此渲染不可编辑的 user 行并加
+     * 「系统自动发送」尾巴；模型只收到 text，尾巴是 UI 渲染层标记，不进 message content。
+     */
+    systemAutoSent?: boolean;
   }>;
 }
 

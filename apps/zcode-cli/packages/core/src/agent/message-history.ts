@@ -83,6 +83,10 @@ export type RuntimeMessageSource =
   | "interrupt_marker"
   // 输出达到上限后追加的 Continue 提示：普通 user 文本，按隐藏提醒记录持久化，不算用户输入。
   | "output_token_continuation"
+  // 重复循环预算耗尽后系统代用户注入的「继续」指令（model-anomaly-fallbacks.md §5.5）：
+  // 普通 user 文本，经可见 user 气泡持久化，但模型上下文里不算用户输入，与
+  // output_token_continuation 同属 runtime 代发的续写提示。
+  | "repetition_loop_nudge"
   | "real_user"
   | "legacy_synthetic";
 
@@ -95,6 +99,9 @@ export const INTERRUPT_MARKER_SOURCE = "interrupt_marker" satisfies RuntimeMessa
 /** Continue 提示的 source；持久化与冷恢复按它识别，用法同 INTERRUPT_MARKER_SOURCE。 */
 export const OUTPUT_TOKEN_CONTINUATION_SOURCE =
   "output_token_continuation" satisfies RuntimeMessageSource;
+
+/** 重复循环「继续」指令的 source；provider 投影按它识别续写提示，用法同 OUTPUT_TOKEN_CONTINUATION_SOURCE。 */
+export const REPETITION_LOOP_NUDGE_SOURCE = "repetition_loop_nudge" satisfies RuntimeMessageSource;
 
 export interface RuntimeMessageMetadata {
   compactBoundary?: { boundaryId: string; preCompactDiscoveredTools?: readonly string[] };

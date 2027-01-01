@@ -144,6 +144,11 @@ export interface RegularTurnLoopState {
   repeatedToolResultWarnedKeys?: string[];
   /** 当前模型请求链因重复循环已重发的次数（§5）；一次模型请求正常结束后清零。 */
   repetitionLoopResendCount?: number;
+  /**
+   * 当前 turn 因重复循环已注入的用户级「继续」指令次数（§5.5）；turn 级，随 state 释放。
+   * stream recovery 预算耗尽后每条重复循环错误最多触发一次，上限 MAX_REPETITION_LOOP_NUDGES。
+   */
+  repetitionLoopNudgeCount?: number;
   /** 下一次模型请求要写入 `x-zcode-anomaly-guard` 的标记；请求发出时取走。 */
   pendingAnomalyGuardMarkers?: ModelAnomalyGuardMarker[];
   pendingStreamRecoveryRequest?: PendingStreamRecoveryRequest;

@@ -1183,6 +1183,16 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
           <span>{intl.formatMessage({ id: "chat.message.sentByScheduledTask" })}</span>
         </div>
       ) : null}
+      {row.systemAutoSent ? (
+        // runtime 代用户发出的「继续」指令（重复循环预算耗尽，model-anomaly-fallbacks.md §5.5）：
+        // 与定时任务来源标识同档，标在气泡上方；模型只收到正文，尾巴是渲染层标记。
+        <div
+          data-v4-user-input-system-auto-sent="true"
+          className="mb-1 flex max-w-xl items-center gap-1 text-ui-sm text-foreground-subtle"
+        >
+          <span>{intl.formatMessage({ id: "chat.message.sentBySystem" })}</span>
+        </div>
+      ) : null}
       {row.botGroupSource ? (
         // 群来源原先插在材料与正文之间，割裂同一输入；统一放在材料之前。
         <div data-v4-user-input-source="true" className="mb-2 flex min-w-0 max-w-full">

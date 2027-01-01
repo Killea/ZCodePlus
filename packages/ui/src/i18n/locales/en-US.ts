@@ -6812,6 +6812,7 @@ const enUS: Record<string, string> = {
   "chat.scrollToBottom": "Scroll to bottom",
   "chat.message.edit": "Edit",
   "chat.message.sentByScheduledTask": "Sent by scheduled task",
+  "chat.message.sentBySystem": "Auto-sent by system",
   "chat.message.restore": "Restore",
   "chat.message.copy": "Copy",
   "chat.message.copy.copied": "Copied",

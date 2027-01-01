@@ -1,5 +1,10 @@
-import { SessionEventType, traceContextToLogContext } from "../deps.js";
-import type { ModelAnomalyGuardMarker, ModelToolCall, TraceContext } from "../deps.js";
+import { SessionEventType, createMessageId, traceContextToLogContext } from "../deps.js";
+import type {
+  MessageId,
+  ModelAnomalyGuardMarker,
+  ModelToolCall,
+  TraceContext,
+} from "../deps.js";
 import {
   createModelRepetitionLoopError,
   createRepetitionLoopDetector,
@@ -8,9 +13,25 @@ import {
   type RepetitionLoopDetection,
 } from "../helpers/index.js";
 import type { AgentRuntimeInternal } from "../internal.js";
+import {
+  REPETITION_LOOP_NUDGE_SOURCE,
+  createRuntimeUserEntry,
+} from "../../agent/message-history.js";
+import { persistUserPrompt } from "./message-persistence.js";
+import { commitTurnRequestEntries } from "./turn-output-token-continuation.js";
 import type { RegularTurnLoopState } from "./turn-loop-state.js";
 
 const DEFAULT_REPETITION_LOOP_MAX_RESENDS = 2;
+
+/** 重复循环用户级「继续」指令的每 turn 上限（model-anomaly-fallbacks.md §5.5）。 */
+export const MAX_REPETITION_LOOP_NUDGES = 5;
+
+/**
+ * 重复循环预算耗尽后系统代用户注入的「继续」指令正文（§5.5）。与 OUTPUT_TOKEN_CONTINUE_PROMPT
+ * 同风格：固定英文、model-only 语义（UI 尾巴只是渲染层标记，不进正文）。
+ */
+export const REPETITION_LOOP_NUDGE_PROMPT =
+  "You got stuck in a repetition loop. Resume directly — no apology, no recap of what you were doing. Pick up mid-thought if that is where the loop started.";
 const REASONING_STREAM_KEY = "reasoning";
 const TEXT_STREAM_KEY = "text";
 
@@ -121,4 +142,64 @@ export function addPendingAnomalyGuardMarker(
   state.pendingAnomalyGuardMarkers = [
     ...new Set([...(state.pendingAnomalyGuardMarkers ?? []), marker]),
   ];
+}
+
+/**
+ * 重复循环用户级兜底（model-anomaly-fallbacks.md §5.5）：stream recovery 预算耗尽后，模拟用户
+ * 发一条「继续」指令，让模型带着旧上下文自我修复。三步缺一不可：
+ * 1. persist 可见 user 消息（systemAutoSent + guide），UI 渲染用户气泡 + 「系统自动发送」尾巴；
+ * 2. 进入本轮请求（source=repetition_loop_nudge，不算用户输入，与 output_token_continuation 同档）；
+ * 3. 发 TurnSteerDrained（systemAutoSent），live 与冷恢复 synthesis 走同一投影入口。
+ * 调用方负责先丢弃未提交 tail（coordinator.discardUncommittedOutputForRepetitionLoopNudge）再调用本函数。
+ */
+export async function appendRepetitionLoopNudge(
+  runtime: AgentRuntimeInternal,
+  state: RegularTurnLoopState,
+  options: { traceContext: TraceContext },
+): Promise<void> {
+  const messageId = createMessageId();
+  await persistUserPrompt.call(
+    runtime,
+    messageId,
+    REPETITION_LOOP_NUDGE_PROMPT,
+    undefined,
+    options.traceContext,
+    { steerDelivery: "guide", systemAutoSent: true },
+  );
+  const entry = createRuntimeUserEntry(REPETITION_LOOP_NUDGE_PROMPT, {
+    source: REPETITION_LOOP_NUDGE_SOURCE,
+  });
+  commitTurnRequestEntries(runtime, state.turnRequestState, [entry]);
+  // 重武装：清零重发计数，让被 nudged 的请求重新启用 §5.3 检测（否则 guard 已 INACTIVE）。
+  state.repetitionLoopResendCount = 0;
+  state.repetitionLoopNudgeCount = (state.repetitionLoopNudgeCount ?? 0) + 1;
+  const pendingInputId = `repetition-loop-nudge-${messageId}`;
+  const event = runtime.createEvent(
+    SessionEventType.TurnSteerDrained,
+    {
+      pendingInputIds: [pendingInputId],
+      injectedMessageIds: [messageId],
+      drainedInputs: [
+        {
+          pendingInputId,
+          messageId,
+          text: REPETITION_LOOP_NUDGE_PROMPT,
+          delivery: "guide",
+          systemAutoSent: true,
+        },
+      ],
+      targetTurnId: state.turnId,
+    },
+    options.traceContext,
+  );
+  await runtime.appendEvent(event, options.traceContext);
+  state.events.push(event);
+  runtime.logger?.info("Repetition-loop nudge injected after stream recovery budget exhausted", {
+    ...traceContextToLogContext(options.traceContext),
+    event: "model.anomaly.repetition_loop_nudge",
+    module: "core.runtime",
+    maxNudges: MAX_REPETITION_LOOP_NUDGES,
+    nudgeNumber: state.repetitionLoopNudgeCount,
+    status: "completed",
+  });
 }

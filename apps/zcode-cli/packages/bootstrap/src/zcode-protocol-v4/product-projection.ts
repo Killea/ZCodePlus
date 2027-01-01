@@ -4810,6 +4810,8 @@ export class ProductProjection {
             messageId: payload.injectedMessageIds?.[index],
             text: queueItem.text,
             delivery: this.deliveryByPendingInputId.get(pendingInputId),
+            // 旧事件（无 drainedInputs）没有系统代发标记，显式补 undefined 让两条分支形状一致。
+            systemAutoSent: undefined,
             intent,
           },
         ];
@@ -4849,6 +4851,9 @@ export class ProductProjection {
             : normalizedInput.text,
         origin: "realUser" as const,
         ...(delivery === "guide" ? { guided: true as const } : {}),
+        // runtime 代用户发出的「继续」指令（重复循环预算耗尽，§5.5）：渲染不可编辑 user 行 +
+        // 「系统自动发送」尾巴；模型只收到 text，尾巴是渲染层标记。
+        ...(item.systemAutoSent ? { systemAutoSent: true as const } : {}),
         ...(item.intent?.sourceCommandId ? { sourceCommandId: item.intent.sourceCommandId } : {}),
         ...(rootSourceCommandId ? { rootSourceCommandId } : {}),
         ...(item.intent?.inputOrigin ? { inputOrigin: item.intent.inputOrigin } : {}),

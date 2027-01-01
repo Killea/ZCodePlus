@@ -54,6 +54,8 @@ import type {
 import type { AgentRuntimeInternal } from "../internal.js";
 import { executeToolCallsForModelStep } from "./turn-tools.js";
 import {
+  MAX_REPETITION_LOOP_NUDGES,
+  appendRepetitionLoopNudge,
   completeRepetitionGuardStep,
   createModelStepRepetitionGuard,
   recordRepetitionLoopFailure,
@@ -74,6 +76,7 @@ import {
   emitStreamRecoveryRetryEvents,
   emitStreamRecoveryStarted,
   getStartPlanBusyAdmissionRetryDelayMs,
+  hasStreamRecoveryBudget,
   isStartPlanBusyStreamRecoveryFailure,
 } from "./streaming-recovery.js";
 import type { RegularTurnLoopState } from "./turn-loop-state.js";
@@ -383,6 +386,26 @@ async function runModelBackedTurnStepImpl(
       if (state.toolCallCount > toolCallCountBeforeStreamRecovery) {
         completeOutputTokenRecovery(state.turnRequestState);
       }
+      return "continue";
+    }
+    // 重复循环用户级兜底（model-anomaly-fallbacks.md §5.5）：stream recovery 预算耗尽后不再直接
+    // 失败，改为注入用户「继续」指令（可见 user 气泡）并继续同一 turn，让模型带着旧上下文自我修复。
+    // 只处理 model_repetition_loop；其它错误（网络、超时、malformed 等）即使预算耗尽也仍按原路径失败。
+    if (
+      repetitionLoop &&
+      !providerCancelled &&
+      !hasStreamRecoveryBudget(state) &&
+      !state.turnAbortSignal.aborted &&
+      (state.repetitionLoopNudgeCount ?? 0) < MAX_REPETITION_LOOP_NUDGES
+    ) {
+      const toolCallCountBeforeNudge = state.toolCallCount;
+      await streamingToolCoordinator.discardUncommittedOutputForRepetitionLoopNudge(
+        assistantCreatedAt,
+      );
+      if (state.toolCallCount > toolCallCountBeforeNudge) {
+        completeOutputTokenRecovery(state.turnRequestState);
+      }
+      await appendRepetitionLoopNudge(this, state, { traceContext: modelTraceContext });
       return "continue";
     }
     if (

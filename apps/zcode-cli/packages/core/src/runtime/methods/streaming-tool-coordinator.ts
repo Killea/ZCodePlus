@@ -23,6 +23,7 @@ import {
   emitStreamRecoveryRetryEvents,
   emitStreamRecoveryStarted,
   hasStreamRecoveryBudget,
+  persistDiscardedAssistantTail,
   recoverPartialAssistantOutputFailure,
 } from "./streaming-recovery.js";
 import { executeToolCallsForModelStep } from "./turn-tools.js";
@@ -252,6 +253,38 @@ export function createStreamingToolCoordinator(
         toolCallIds: settlement.streamedToolResults.map((result) => result.toolCallId),
       });
       return true;
+    },
+
+    /**
+     * 重复循环用户级兜底（model-anomaly-fallbacks.md §5.5）的未提交输出清理：与
+     * recoverFromModelFailure 相同的两条路径——已接受工具按既有规则结算、无工具时丢弃
+     * 未提交 tail（reasoning/正文/工具参数增量都计入）——但不占 stream recovery 预算、
+     * 不发 StreamRecovery 事件。调用方随后注入用户「继续」指令并 continue。
+     */
+    async discardUncommittedOutputForRepetitionLoopNudge(assistantCreatedAt: number) {
+      if (acceptedToolCalls.size > 0) {
+        const settlement = await prepareAcceptedToolSettlement();
+        await commitAcceptedToolSettlement(
+          assistantCreatedAt,
+          { recoveredFromRepetitionLoopNudge: true },
+          settlement,
+        );
+        return;
+      }
+      abortController.abort();
+      state.turnAbortSignal.removeEventListener("abort", abortOnTurnCancel);
+      if (discardedReasoningBytes + discardedTextBytes + discardedToolInputBytes <= 0) return;
+      await persistDiscardedAssistantTail({
+        assistantMessageId: options.assistantMessageId,
+        assistantCreatedAt,
+        discardErrorData: {
+          message: "Partial assistant output was discarded before a repetition-loop nudge.",
+        },
+        model: options.model,
+        runtime,
+        state,
+        traceContext: options.traceContext,
+      });
     },
 
     async settleForModelFallback(assistantCreatedAt: number) {

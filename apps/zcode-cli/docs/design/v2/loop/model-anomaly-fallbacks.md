@@ -175,7 +175,7 @@ runtime 维护一个按单个 turn 生命周期存在的 repeated-tool-call stre
 
 - 检测器挂在 turn 的 model step 上，按模型请求创建；检测到重复时，在流式回调里抛出 `ModelRepetitionLoopError`（`code = "model_repetition_loop"`，`retryable = true`），结束对上游流的读取。
 - model step 的错误处理把它交给 `streamingToolCoordinator.recoverFromModelFailure`：没有已接受的工具调用时丢弃 partial assistant（reasoning、正文与工具参数增量都计入 discarded 字节）并从上一个 anchor 重开；已有工具调用被接受时按既有规则结算已完成的工具结果，再从最新提交的 tool result anchor 重开。它不参与执行 Selection 的降级判断。
-- 同一个模型请求链最多因重复重发 `repetitionLoopMaxResends`（默认 2）次；用完后不再为该请求启用检测，回复按原样走完（必要时由 output-token continuation 处理）。一次模型请求正常结束后计数清零。该计数与 stream recovery 的 10 次预算相互独立，但每次重发仍占用一次 stream recovery 预算。
+- 同一个模型请求链最多因重复重发 `repetitionLoopMaxResends`（默认 2）次；用完后不再为该请求启用检测，回复按原样走完（必要时由 output-token continuation 处理）。一次模型请求正常结束后计数清零。该计数与 stream recovery 的 10 次预算相互独立，但每次重发仍占用一次 stream recovery 预算。两层预算都耗尽、turn 即将以原始错误失败时，转入 §5.5 用户级兜底。
 - 每次检测发 `ModelAnomalyWarning` 事件：`category = "repetition_loop"`、`severity = "warning"`、`warningInjected = false`，并记录检测到的输出路（reasoning / text / tool input）、压缩比与已生成字符数到日志（重复片段截断到 80 个字符）。
 - 重发的请求带 header `x-zcode-anomaly-guard: repetition_loop_resend`，并沿用 stream recovery 的 `recoveredFromRequestId`，供线上统计识别。
 
@@ -183,6 +183,20 @@ runtime 维护一个按单个 turn 生命周期存在的 repeated-tool-call stre
 
 - `modelAnomalyGuard.repetitionLoopMaxResends = 0` 关闭检测；`repeatedToolResultWarningThreshold = 0` 关闭 §4.3。两者默认开启。
 - 阈值（窗口 4,000、步长 256、压缩比 0.08、相同调用 5 个）是在 GLM-5.x 系列上调定的；更换模型族或客户端输出格式（例如工具参数改为分块编码）时，需要用新样本重新评估召回与误报。
+
+### 5.5 用户级兜底：重发与 stream recovery 预算耗尽后模拟用户「继续」指令
+
+§5.3 的自动重发受两层预算约束：单请求链 `repetitionLoopMaxResends`（默认 2）与 turn 级 stream recovery 预算（10，`STREAM_RECOVERY_MAX_RETRIES`）。模型持续循环时（多轮工具步各自触发重复，每步最多消耗 2 次重发），两层预算可能在同一 turn 内先后耗尽，turn 会以 `model_repetition_loop` 原始错误失败，客户端看到一句英文报错。
+
+线上样本与本地模型实测表明：此时**追加一条用户「继续」指令**比原样重发更容易跳出循环——进入重复后原样重发的再次重复率约 2%～4%（§5.1），而带新指令的上下文会触发重新采样，多数情况下模型能接着写。因此预算耗尽后不再直接失败，改为注入一条 synthetic user 消息并继续同一 turn（携带旧上下文，让 agent 自我修复）：
+
+- **触发条件**：错误经 `isModelRepetitionLoopError` 判定为重复循环，且 `!hasStreamRecoveryBudget(state)`（stream recovery 预算已耗尽），turn 未中止。其它错误类型（网络、超时、malformed 等）即使预算耗尽也不触发，仍按原路径失败。
+- **动作**：丢弃本次未提交的 partial assistant（与 §5.3 相同的 tail 丢弃，reasoning/正文/工具参数增量都计入 discarded 字节），向 `turnRequestState` 追加一条 user 角色 synthetic 消息（`source = "repetition_loop_nudge"`），`repetitionLoopNudgeCount` +1，返回 continue 让 turn loop 用新上下文重发模型请求。
+- **正文**（model-only，固定英文，与 `OUTPUT_TOKEN_CONTINUE_PROMPT` 同风格）：`You got stuck in a repetition loop. Resume directly — no apology, no recap of what you were doing. Pick up mid-thought if that is where the loop started.`
+- **UI 可见性**：该消息在聊天里渲染为**用户气泡**，带「系统自动发送」尾巴（按 `source` 识别，i18n）；模型只收到正文，不含尾巴（尾巴是 UI 渲染层按 source 加的标记，不进 message content）。
+- **预算**：每 turn 最多 `MAX_REPETITION_LOOP_NUDGES`（5）次。计数器 `repetitionLoopNudgeCount` 与 §5.3 的 `repetitionLoopResendCount`、stream recovery 的 10 次相互独立；turn 级，turn 结束随 state 释放。
+- **重新武装**：注入时把 `repetitionLoopResendCount` 清零，使被 nudged 的请求重新启用 §5.3 检测；若再次循环则按本节继续 nudge，直到 5 次用完。
+- **耗尽后**：5 次仍循环时按 §5.3 之前的行为失败，persist assistant error 并抛原始 `ModelRepetitionLoopError`。
 
 ---
 
@@ -193,7 +207,7 @@ runtime 维护一个按单个 turn 生命周期存在的 repeated-tool-call stre
 | tool calls 很多 | 只记录 telemetry/trace；可选非阻塞 warning | 否 |
 | 连续重复相同 tool call | 注入模型 warning，发事件；有副作用时走权限策略 | 否 |
 | 相同调用拿到相同结果 | 第一次重复即注入模型 warning（§4.3），发事件 | 否 |
-| 单轮回复陷入重复循环 | 流式检测，丢弃该回复并原样重发，最多 2 次（§5） | 否 |
+| 单轮回复陷入重复循环 | 流式检测，丢弃该回复并原样重发，最多 2 次；预算耗尽后注入用户「继续」指令最多 5 次（§5.5） | 否 |
 | provider `stop` 但带 tool calls | 优先处理 tool calls，并记录 provider mismatch | 否 |
 | malformed tool arguments | 转成模型可见 tool/function error，让模型修正 | 否，除非 schema/adapter 无法构造回灌 |
 | empty non-stop model result | 转成 `model_error`，发 `turn_error` 并在 TUI transcript 展示错误 | 是 |

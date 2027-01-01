@@ -380,6 +380,8 @@ export interface AgentRuntimeTurnMethods {
     traceContext: TraceContext,
     options?: {
       steerDelivery?: "guide" | "queue";
+      /** runtime 代用户发出的「继续」指令（重复循环预算耗尽，model-anomaly-fallbacks.md §5.5）。 */
+      systemAutoSent?: boolean;
       inputPresentation?: RuntimeInputPresentation;
       sessionInputId?: string;
       sourceCommandId?: string;

@@ -6341,6 +6341,7 @@ const zhCN: Record<string, string> = {
   "chat.scrollToBottom": "滚动到底部",
   "chat.message.edit": "编辑",
   "chat.message.sentByScheduledTask": "由定时任务发送",
+  "chat.message.sentBySystem": "系统自动发送",
   "chat.message.restore": "恢复",
   "chat.message.copy": "复制",
   "chat.message.copy.copied": "已复制",

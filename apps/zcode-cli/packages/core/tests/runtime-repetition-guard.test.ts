@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { SessionEventType, createSessionId, modelMessageContentToText } from "@zcode/contracts";
+import {
+  SessionEventType,
+  createSessionId,
+  modelMessageContentToText,
+  type SessionEvent,
+} from "@zcode/contracts";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createToolRegistry } from "../src/tool/registry.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
+import { isModelRepetitionLoopError } from "../src/runtime/helpers/index.js";
+import {
+  MAX_REPETITION_LOOP_NUDGES,
+  REPETITION_LOOP_NUDGE_PROMPT,
+} from "../src/runtime/methods/turn-repetition-guard.js";
 
 // 规格：docs/design/v2/loop/model-anomaly-fallbacks.md §4.3（相同调用拿到相同结果）与 §5（单轮重复循环）。
 const LOOP = "Go. Emit. Now. ";
@@ -55,6 +65,29 @@ async function anomalyEvents(
 ) {
   const events = await eventStore.getEvents(sessionId);
   return events.filter((event) => event.type === SessionEventType.ModelAnomalyWarning);
+}
+
+/** turn 失败时 CoreError 只是生命周期包装；沿 cause 链找回真正的 ModelRepetitionLoopError。 */
+function hasRepetitionLoopCause(error: unknown): boolean {
+  let current: unknown = error;
+  const seen = new Set<unknown>();
+  while (current instanceof Error && !seen.has(current)) {
+    if (isModelRepetitionLoopError(current)) return true;
+    seen.add(current);
+    current = current.cause;
+  }
+  return false;
+}
+
+/** 只统计携带重复循环 nudge 正文的 TurnSteerDrained，避免与同 turn 其它 steer 事件混淆。 */
+function nudgeEvents(events: SessionEvent[]) {
+  return events.filter(
+    (event) =>
+      event.type === SessionEventType.TurnSteerDrained &&
+      (event.payload as { drainedInputs?: Array<{ text?: string }> }).drainedInputs?.some(
+        (input) => input.text === REPETITION_LOOP_NUDGE_PROMPT,
+      ),
+  );
 }
 
 describe("AgentRuntime repeated tool result reminder", () => {
@@ -329,5 +362,71 @@ describe("AgentRuntime repetition loop guard", () => {
 
     expect(requestCount).toBe(1);
     expect(await anomalyEvents(eventStore, sessionId)).toEqual([]);
+  });
+});
+
+// 规格：docs/design/v2/loop/model-anomaly-fallbacks.md §5.5（重复循环用户级兜底）。
+describe("AgentRuntime repetition loop user-level nudge", () => {
+  it("injects visible continue nudges after the stream recovery budget is exhausted, caps at 5, then fails", async () => {
+    const sessionId = createSessionId("runtime-repetition-loop-nudge");
+    const eventStore = createTestSessionEventStore();
+    const requestTexts: string[] = [];
+
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      // stream recovery 预算固定 10 次且不可配置；guard 重发上限调高到 12，
+      // 让 nudge 清零重发计数后检测在后续请求里始终活跃。
+      { modelStreaming: "on", modelAnomalyGuard: { repetitionLoopMaxResends: 12 } } as never,
+      {
+        eventStore,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            throw new Error("streaming path expected");
+          },
+          async *streamText(request: any) {
+            requestTexts.push(joinRequestText(request));
+            for (let index = 0; index < 1_000; index += 1) {
+              yield { type: "text_delta", text: LOOP };
+            }
+            yield {
+              type: "finish",
+              finishReason: "stop",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        } as never),
+      },
+    );
+
+    const failure = await runtime.executeTurn("loop every time").catch((error: unknown) => error);
+
+    // 10 次循环请求耗尽 stream recovery 预算 → 5 次用户级 nudge → 第 16 次循环请求按原错误失败。
+    expect(requestTexts).toHaveLength(16);
+    // nudge 在第 11 次请求失败后注入：第 11 次请求本身不带 nudge，第 12 次请求已带第一条。
+    expect(requestTexts[10]).not.toContain(REPETITION_LOOP_NUDGE_PROMPT);
+    expect(requestTexts[11]).toContain(REPETITION_LOOP_NUDGE_PROMPT);
+    // 最后一次请求携带全部 5 条 nudge。
+    expect(requestTexts[15]?.split(REPETITION_LOOP_NUDGE_PROMPT).length - 1).toBe(5);
+
+    const events = await eventStore.getEvents(sessionId);
+    const nudges = nudgeEvents(events);
+    expect(nudges).toHaveLength(MAX_REPETITION_LOOP_NUDGES);
+    for (const nudge of nudges) {
+      const drainedInputs = (nudge.payload as { drainedInputs: Array<Record<string, unknown>> })
+        .drainedInputs;
+      expect(drainedInputs[0]).toMatchObject({
+        delivery: "guide",
+        systemAutoSent: true,
+        text: REPETITION_LOOP_NUDGE_PROMPT,
+      });
+    }
+    // nudge 不占 stream recovery 预算、不发 StreamRecovery 事件：只有前 10 次循环走 stream recovery。
+    expect(
+      events.filter((event) => event.type === SessionEventType.StreamRecoveryRetryStarted),
+    ).toHaveLength(10);
+    // 每次循环请求都记异常；第 16 次无预算也无 nudge 配额，按原错误失败。
+    expect(await anomalyEvents(eventStore, sessionId)).toHaveLength(16);
+    expect(events.some((event) => event.type === SessionEventType.TurnError)).toBe(true);
+    expect(hasRepetitionLoopCause(failure)).toBe(true);
   });
 });
