@@ -244,6 +244,18 @@ export function createStreamingToolCoordinator(
               state,
               traceContext: options.traceContext,
             });
+          } else {
+            // 修复原因：引擎在任何输出前停机（generateText 路径立即失败、或流式请求尚未产出
+            // delta 就中断）时 discarded 为 0，原实现跳过全部清理，turn machine 停留在
+            // AwaitingModelResponse——重发的 startModelRequest 要求 ProcessingInput/
+            // AggregatingResults 相位，直接抛 InvalidTurnPhase，等待恢复分支形同虚设
+            // （子代理首个请求即被打断即此路径；主会话无内容在途时同型）。
+            // 与 persistDiscardedAssistantTail 相同的状态复位（不含 persist），保证重发可用。
+            state.modelResponse = "";
+            state.modelStepCount += 1;
+            recordModelHistoryRound(state);
+            state.turnMachine = new TurnMachineImpl(state.turnMachine.receiveModelResponse(""));
+            state.turnMachine = new TurnMachineImpl(state.turnMachine.aggregateResults());
           }
         }
         runtime.logger?.info(
