@@ -1353,7 +1353,7 @@ describe("SQLite session store", () => {
     }
   });
 
-  it("overwrites the prompt snapshot row in place, including the cleared tombstone", async () => {
+  it("overwrites the prompt snapshot row in place across A → B → tombstone → C", async () => {
     const tempRoot = await mkdtemp(join(tmpdir(), "zcode-prompt-snapshot-"));
     const dbPath = join(tempRoot, "session.sqlite");
     const sessionID = createSessionId("prompt-snapshot-test");
@@ -1379,19 +1379,25 @@ describe("SQLite session store", () => {
           time: { created: at, updated: at },
           data,
         });
-      const snapshot = {
+      const read = () => store!.sessionEntries({ sessionID, type: SESSION_ENTRY_PROMPT_SNAPSHOT });
+      const withSystem = (content: string) => ({
         model: { providerId: "test", modelId: "model-a" },
-        system: [{ role: "system", content: "prefix" }],
-      };
-      await save(snapshot, updatedBefore + 1_000);
-      await expect(
-        store.sessionEntries({ sessionID, type: SESSION_ENTRY_PROMPT_SNAPSHOT }),
-      ).resolves.toEqual([expect.objectContaining({ data: snapshot })]);
-      // 不改表：同一行覆盖成墓碑；写入不改变会话列表的排序时间。
-      await save({ cleared: true }, updatedBefore + 2_000);
-      await expect(
-        store.sessionEntries({ sessionID, type: SESSION_ENTRY_PROMPT_SNAPSHOT }),
-      ).resolves.toEqual([expect.objectContaining({ data: { cleared: true } })]);
+        system: [{ role: "system", content }],
+      });
+      // 修复原因：system 变化（全局记忆勾选/取消、段落增删）时覆盖同一行——有效快照被新快照替换
+      // （A→B），不只是墓碑；压缩后再记录（tombstone→C）。全程一行（按 id 原地覆盖），写入不改会话
+      // 列表的排序时间。
+      const a = withSystem("prefix-a");
+      await save(a, updatedBefore + 1_000);
+      await expect(read()).resolves.toEqual([expect.objectContaining({ data: a })]);
+      const b = withSystem("prefix-b");
+      await save(b, updatedBefore + 2_000);
+      await expect(read()).resolves.toEqual([expect.objectContaining({ data: b })]);
+      await save({ cleared: true }, updatedBefore + 3_000);
+      await expect(read()).resolves.toEqual([expect.objectContaining({ data: { cleared: true } })]);
+      const c = withSystem("prefix-c");
+      await save(c, updatedBefore + 4_000);
+      await expect(read()).resolves.toEqual([expect.objectContaining({ data: c })]);
       expect((await store.getSession(sessionID))?.time.updated).toBe(updatedBefore);
     } finally {
       store?.close();

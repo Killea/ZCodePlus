@@ -1,7 +1,7 @@
 // ============================================================
 // 主会话 prompt 快照（docs/design/v2/loop/prompt-snapshot.md）
 // ============================================================
-// 记录主会话发出的 system，之后的请求按记录发送，冷恢复和升级后 system 字节不变。
+// 记录主会话发出的 system，之后的请求在内容逐字一致时按记录发送（冷恢复和升级保字节），不一致即覆盖重记录、真实变更即时生效。
 // 工具不记录：MCP 工具在会话中途会变，每次请求按当前注册表发送。
 // 存在 session_entry（每个会话一行，覆盖写）；runtime.promptSnapshot 是内存副本，
 // undefined 表示还没有快照，null 表示 compaction 已清掉。
@@ -41,6 +41,54 @@ export function promptSnapshotFor(
     : undefined;
 }
 
+/**
+ * 快照复用谓词：模型匹配「且」完整 leading system 与当前渲染逐字一致时才返回快照。
+ * rebuildContextPrefix（读侧复用）与 recordPromptSnapshot（写侧覆盖判定）共用；
+ * runtime.promptSnapshot 仍是唯一内存快照所有者——不需要 dirty flag、上一次选择集或指纹。
+ */
+export function matchingPromptSnapshot(
+  runtime: AgentRuntimeInternal,
+  model: ModelIdentity | undefined,
+  system: readonly ModelInputMessage[],
+): PromptSnapshot | undefined {
+  const snapshot = promptSnapshotFor(runtime, model);
+  return snapshot && sameSystemMessages(snapshot.system, system) ? snapshot : undefined;
+}
+
+/** 逐条按序比较 leading system 消息：role、content（字符串或块数组）、cacheControl；其余字段不参与。 */
+function sameSystemMessages(
+  a: readonly ModelInputMessage[],
+  b: readonly ModelInputMessage[],
+): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((message, index) => {
+    const other = b[index];
+    return (
+      message.role === other.role &&
+      sameJsonValue(message.content, other.content) &&
+      sameJsonValue(message.cacheControl, other.cacheControl)
+    );
+  });
+}
+
+/** JSON 结构相等：字符串直比、数组逐元素、对象忽略键序且 undefined 视同缺省（与落盘序列化语义一致）。 */
+function sameJsonValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((value, index) => sameJsonValue(value, b[index]));
+  }
+  const recordA = a as Record<string, unknown>;
+  const recordB = b as Record<string, unknown>;
+  const keysA = Object.keys(recordA).filter((key) => recordA[key] !== undefined);
+  const keysB = Object.keys(recordB).filter((key) => recordB[key] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every(
+    (key) => Object.hasOwn(recordB, key) && sameJsonValue(recordA[key], recordB[key]),
+  );
+}
+
 /** 恢复会话时读取快照；读取失败或数据无效都按没有快照处理，不阻断恢复。 */
 export async function loadPromptSnapshot(
   runtime: AgentRuntimeInternal,
@@ -64,8 +112,9 @@ export async function loadPromptSnapshot(
 }
 
 /**
- * 主循环请求准备之后调用：没有可用快照、且请求用的是会话模型（不是固定执行模型）时，
- * 按本次请求的前缀记录 system。
+ * 主循环请求准备之后调用：请求用的是会话模型（不是固定执行模型）时，按本次请求的前缀记录 system。
+ * 已有快照内容逐字一致时跳过写入（保住 prompt cache）；不一致（全局记忆逐条 opt-in、段落增删等）
+ * 时覆盖同一行——变更即时生效，不再等下一次 compaction。
  */
 export async function recordPromptSnapshot(
   runtime: AgentRuntimeInternal,
@@ -76,11 +125,15 @@ export async function recordPromptSnapshot(
     traceContext: TraceContext;
   },
 ): Promise<void> {
-  if (!usesPromptSnapshot(runtime) || promptSnapshotFor(runtime, input.model)) return;
+  if (!usesPromptSnapshot(runtime)) return;
   if (input.modelSelectionScope === "execution" || !isSessionModel(runtime, input.model)) return;
+  const system = leadingSystemMessages(input.entries);
+  // 修复原因：同一模型的 system 也会随轮次变化（全局记忆勾选/取消、段落增删）；仅内容逐字一致
+  // 才跳过写入以保住 prompt cache，不一致即覆盖（同 id 单行），冷恢复下次加载会再与新渲染比对。
+  if (matchingPromptSnapshot(runtime, input.model, system)) return;
   const snapshot: PromptSnapshot = {
     model: { providerId: input.model.providerId, modelId: input.model.modelId },
-    system: leadingSystemMessages(input.entries),
+    system,
   };
   runtime.promptSnapshot = snapshot;
   await savePromptSnapshotEntry(runtime, snapshot, input.traceContext);

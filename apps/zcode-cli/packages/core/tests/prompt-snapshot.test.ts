@@ -3,6 +3,7 @@ import {
   SESSION_ENTRY_PROMPT_SNAPSHOT,
   createRootTraceContext,
   createSessionId,
+  type FileSystemPort,
   type ModelRequest,
   type ModelResult,
   type SessionEntryInfo,
@@ -38,9 +39,11 @@ const respond = vi.fn<(request: ModelRequest) => Promise<ModelResult>>();
 function createStore() {
   const recording = createRecordingMessageStore();
   const entries = new Map<string, SessionEntryInfo>();
-  return Object.assign(recording, {
+  let writes = 0;
+  const store = Object.assign(recording, {
     entries,
     async saveSessionEntry(entry: SessionEntryInfo) {
+      if (entry.type === SESSION_ENTRY_PROMPT_SNAPSHOT) writes += 1;
       entries.set(entry.id, structuredClone(entry));
     },
     async sessionEntries(input: { sessionID: string; type?: string }) {
@@ -53,6 +56,10 @@ function createStore() {
       await recording.updateSession({ id: input.sessionID, revert: input.revert } as never);
     },
   });
+  // Object.assign 会把对象字面量里的 getter 求值成静态值；defineProperty 保留实时读取（非枚举，
+  // 不进 Object.keys/展开）。用于验证「一致即零写入」的 cache 保持语义。
+  Object.defineProperty(store, "snapshotWrites", { get: () => writes });
+  return store;
 }
 
 function createRuntime(
@@ -151,7 +158,7 @@ beforeEach(() => {
 });
 
 describe("prompt snapshot", () => {
-  it("records the first request and resends its system after an upgrade, with the current tools", async () => {
+  it("records the first request, sends the changed system right away, and keeps tools current", async () => {
     const runtime = createRuntime();
     runtime.getToolRegistry().register(probeTool("Probe", "Probe v1"));
     await runtime.executeTurn("first");
@@ -167,14 +174,15 @@ describe("prompt snapshot", () => {
     // 只记录 system：MCP 工具在会话中途会变，记录的工具列表无法保持不变。
     expect(recorded).not.toHaveProperty("tools");
 
-    // 新版本改了 system 文本和工具描述：恢复后的请求仍发送记录的 system，工具按当前注册表。
+    // 修复原因：system 变更（升级、全局记忆勾选/取消、段落增删）即时生效——内容一致才复用（保
+    // prompt cache），不一致就按当前代码重记录；工具始终按当前注册表。
     const { runtime: cold } = await resume({ systemPrompt: "Rules v2" }, [
       probeTool("Probe", "Probe v2"),
     ]);
     await cold.executeTurn("resumed");
     const resumed = requests.at(-1);
-    expect(systemTexts(resumed)).toEqual(systemTexts(first));
-    expect(systemTexts(resumed).join("")).not.toContain("Rules v2");
+    expect(systemTexts(resumed).join("")).toContain("Rules v2");
+    expect(systemTexts(resumed)).not.toEqual(systemTexts(first));
     expect(toolShape(first).find((tool) => tool.name === "Probe")?.description).toBe("Probe v1");
     expect(toolShape(resumed).find((tool) => tool.name === "Probe")?.description).toBe("Probe v2");
   });
@@ -208,10 +216,10 @@ describe("prompt snapshot", () => {
     const runtime = createRuntime();
     await runtime.executeTurn("first");
     const internal = runtime as unknown as AgentRuntimeInternal;
-    // 模拟新代码：system 文本变了，但快照仍在，请求继续发送记录的版本。
+    // 修复原因：system 文本变了（模拟新代码/全局记忆变化），不再冻结旧快照——按当前代码生效并重记录。
     internal.config.systemPrompt = "Rules v2";
     await runtime.executeTurn("second");
-    expect(systemTexts(requests.at(-1)).join("")).toContain("Rules v1");
+    expect(systemTexts(requests.at(-1)).join("")).toContain("Rules v2");
 
     const compacted = await internal.compactActiveConversation(
       undefined,
@@ -231,6 +239,29 @@ describe("prompt snapshot", () => {
 
     await runtime.executeTurn("after compact");
     expect(systemTexts(requests.at(-1)).join("")).toContain("Rules v2");
+    expect(
+      snapshotOf(store)
+        ?.system.map((message) => String(message.content))
+        .join(""),
+    ).toContain("Rules v2");
+  });
+
+  it("reuses the recorded system with zero writes while it stays identical, and re-records on change", async () => {
+    const runtime = createRuntime();
+    await runtime.executeTurn("first");
+    const writes0 = store.snapshotWrites;
+    // system 未变化：后续请求复用记录字节，不再写 session_entry（prompt cache 命中的前提）。
+    await runtime.executeTurn("second");
+    await runtime.executeTurn("third");
+    expect(store.snapshotWrites).toBe(writes0);
+    expect(systemTexts(requests.at(-1)).join("")).toContain("Rules v1");
+
+    // system 变化（全局记忆勾选/取消、段落增删等）：即时生效并按当前代码覆盖同一行。
+    const internal = runtime as unknown as AgentRuntimeInternal;
+    internal.config.systemPrompt = "Rules v2";
+    await runtime.executeTurn("fourth");
+    expect(systemTexts(requests.at(-1)).join("")).toContain("Rules v2");
+    expect(store.snapshotWrites).toBe(writes0 + 1);
     expect(
       snapshotOf(store)
         ?.system.map((message) => String(message.content))
@@ -300,7 +331,7 @@ describe("prompt snapshot", () => {
     expect(snapshotOf(store)).toBeUndefined();
   });
 
-  it("bypasses the snapshot for a temporary model and uses it again for the session model", async () => {
+  it("bypasses the snapshot for a temporary model and does not re-record for the session model on a read", async () => {
     const runtime = createRuntime();
     await runtime.executeTurn("first");
     const internal = runtime as unknown as AgentRuntimeInternal;
@@ -315,10 +346,11 @@ describe("prompt snapshot", () => {
     expect(prefixSystem(rebuildContextPrefix(internal, { model: temporary }))).toContain(
       "Rules v2",
     );
-    // 回到会话模型，system 恢复为记录的字节。
+    // 修复原因：system 已变化（v2），会话模型按当前构建发送；读侧（rebuildContextPrefix）不写快照
+    // （它同时服务临时模型/配置刷新/rewind，写了会误改会话状态）；覆盖只发生在记录边界。
     expect(
       prefixSystem(rebuildContextPrefix(internal, { model: createTurnModel(internal) })),
-    ).toContain("Rules v1");
+    ).toContain("Rules v2");
     expect(snapshotOf(store)).toEqual(recorded);
   });
 
@@ -327,7 +359,8 @@ describe("prompt snapshot", () => {
     await runtime.executeTurn("first");
     await runtime.executeTurn("second");
     const recorded = structuredClone(snapshotOf(store));
-    const { runtime: cold, cold: coldStore } = await resume({ systemPrompt: "Rules v2" });
+    // 冷恢复沿用同一 system（Rules v1）：内容一致 → 复用快照、零写入（保 prompt cache）。
+    const { runtime: cold, cold: coldStore } = await resume();
     const second = coldStore.savedParts.find(
       (part) => (part as { text?: string }).text === "second",
     );
@@ -378,15 +411,15 @@ describe("prompt snapshot", () => {
 
   it("sends the recorded system for a manual compact right after a cold resume", async () => {
     await createRuntime().executeTurn("first");
-    const { runtime: cold, cold: coldStore } = await resume({ systemPrompt: "Rules v2" });
+    // 冷恢复沿用同一 system（Rules v1）：内容一致 → 手动压缩的前缀复用记录字节（零写入）。
+    const { runtime: cold, cold: coldStore } = await resume();
     const before = requests.length;
 
     await cold.executeTurn("/compact");
 
-    // 手动 /compact 也经过轮次入口：入口先按本轮模型重建前缀，压缩请求发的是记录的 system。
+    // 手动 /compact 也经过轮次入口：入口先按本轮模型重建前缀，system 未变化时复用记录的字节。
     expect(requests).toHaveLength(before + 1);
     expect(systemTexts(requests[before]).join("")).toContain("Rules v1");
-    expect(systemTexts(requests[before]).join("")).not.toContain("Rules v2");
     expect(snapshotOf(coldStore)).toEqual({ cleared: true });
   });
 
@@ -414,5 +447,55 @@ describe("prompt snapshot", () => {
     expect(systemTexts(requests.at(-1)).join("")).toContain("Rules v3");
     expect(systemTexts(requests.at(-1)).join("")).not.toContain("Rules v1");
     expect(recordedSystem(nextStore)).toContain("Rules v3");
+  });
+});
+
+describe("prompt snapshot with global memory", () => {
+  // 全局记忆逐条 opt-in：仅当本轮 intent 携带选择且条目加载成功才注入。这里用默认 system prompt
+  // + fileSystemPort mock 驱动完整链路（intent → loadTurnGlobalMemories → builder 注入 → 快照记录），
+  // 验证选中/取消即时生效，不再冻结到下一次 compaction（全局记忆注入 bug 的回归）。
+  const gmPort = {
+    readTextFile: async ({ path }: { path: string }) =>
+      path.endsWith("codex-pi.md") ? { content: "CODEX-PI-GM-BODY" } : { content: "" },
+    writeTextFile: async () => {},
+  } as unknown as FileSystemPort;
+  const gmConfig: Partial<AgentRuntimeConfig> = {
+    systemPrompt: undefined,
+    memory: { globalEnabled: true, cliStorageRoot: "/gm-root" },
+  };
+  const selectGm = (ids: readonly string[]) => ({ intent: { includedGlobalMemoryIds: ids } });
+
+  it("injects selected global memory immediately, reuses it while identical, drops it on deselection", async () => {
+    const runtime = createRuntime(gmConfig, { fileSystemPort: gmPort });
+
+    // 首轮无选择：system 没有 "# Global Memory" 段；记录首个快照。
+    await runtime.executeTurn("t1");
+    expect(systemTexts(requests.at(-1)).join("")).not.toContain("# Global Memory");
+    const writesAfterFirst = store.snapshotWrites;
+
+    // 修复原因：勾选 GM 时 leading system 真实变化（GM 段出现），matchingPromptSnapshot 内容比对
+    // 不命中 → 立即覆盖同一行并按当前渲染生效，不再冻结到压缩（用户 bug：勾选了却看不到）。
+    await runtime.executeTurn("t2", undefined, selectGm(["codex-pi"]));
+    const withGm = systemTexts(requests.at(-1)).join("");
+    expect(withGm).toContain("# Global Memory");
+    expect(withGm).toContain("CODEX-PI-GM-BODY");
+    expect(store.snapshotWrites).toBe(writesAfterFirst + 1);
+
+    // 再次勾选（渲染逐字一致）→ 复用记录字节、零写入（保 prompt cache，不抖动）。
+    await runtime.executeTurn("t3", undefined, selectGm(["codex-pi"]));
+    expect(systemTexts(requests.at(-1)).join("")).toContain("# Global Memory");
+    expect(store.snapshotWrites).toBe(writesAfterFirst + 1);
+
+    // 修复原因：取消勾选（显式空数组）后 GM 段消失——反向泄漏修复（某一轮勾选的记忆不再在取消后
+    // 继续到达模型）。内容比对不命中 → 覆盖同一行。
+    await runtime.executeTurn("t4", undefined, selectGm([]));
+    expect(systemTexts(requests.at(-1)).join("")).not.toContain("# Global Memory");
+    expect(store.snapshotWrites).toBe(writesAfterFirst + 2);
+
+    // 全程单行覆盖（无墓碑），最终内容是第 4 轮的 system（无 GM）。
+    expect(
+      [...store.entries.values()].filter((entry) => entry.type === SESSION_ENTRY_PROMPT_SNAPSHOT),
+    ).toHaveLength(1);
+    expect(recordedSystem(store)).not.toContain("# Global Memory");
   });
 });

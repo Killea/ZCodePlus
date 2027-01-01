@@ -9,7 +9,8 @@ Provider prompt caches match the request prefix byte for byte, in the order tool
 messages. Without a snapshot, the system blocks are rendered from the current code on every
 request. A new CLI version that changes a prompt section then changes the prefix of every older
 session after a cold resume. The snapshot records the system blocks a session sent and keeps
-sending them.
+sending them while the current rendering produces the same bytes; a genuine change to the effective
+system takes effect on the next applicable request.
 
 Tools are not recorded. Each request sends the tool list prepared from the current registry. MCP
 servers connect after the first request can start and can change their tools during a session, so a
@@ -38,9 +39,10 @@ they know, so they ignore this row.
 The snapshot stores no version and no projection flags. Two values that differ per process or per
 session are kept out of the system blocks: the ZCode Desktop part (presentation surface, rollout
 switch, Gen UI availability) and the Gen UI visualization directory are part of the environment
-announcement (see `meta-user-context.md`). The other system content is frozen until compaction by
-design, also when a later launch would render it differently: the memory section (memory root and
-switch), the identity sentence that the output style selects, and a custom system prompt.
+announcement (see `meta-user-context.md`). The other system content is compared byte for byte on each request: the memory section (memory root
+and switch, including the per-turn global memory selection), the identity sentence that the output
+style selects, a custom system prompt, and sections a later CLI version adds or removes all take
+effect on the next applicable request when the rendering differs from the recorded bytes.
 
 ## Reading and writing
 
@@ -48,10 +50,12 @@ The runtime loads the row when it restores a session (cold resume). A read failu
 counts as no snapshot and never blocks the restore. A new session starts without one.
 
 - **Use.** A request uses the snapshot when its model has the snapshot's provider id and model id
-  (the reasoning level is not compared).
-- **Record.** When no snapshot applies, a main-loop request records one if its model is the session
-  model selection and the turn is not pinned to an execution model
-  (`modelSelectionScope !== "execution"`). The new row replaces the old one.
+  (the reasoning level is not compared) and the leading system messages equal the current rendering
+  byte for byte (role, content, cacheControl).
+- **Record.** A main-loop request records when its model is the session model selection and the turn
+  is not pinned to an execution model (`modelSelectionScope !== "execution"`): it skips the write
+  when the recorded system already equals the current rendering byte for byte (the prompt cache stays
+  intact), and otherwise the new row replaces the old one.
 - **Session model change.** A guide input or an off-peak takeover that changes the session model
   selection is a session model change: the next request records a new snapshot for the new model.
 - **Temporary models.** Model fallback, off-peak execution, compaction summaries, memory
@@ -61,9 +65,11 @@ counts as no snapshot and never blocks the restore. A new session starts without
 ## System
 
 `rebuildContextPrefix` builds the system messages from the current code, then replaces them with the
-snapshot's system messages when the snapshot applies to the model the prefix is built for. The
-conversation history therefore carries the frozen prefix, and every request that reads the history
-(main loop, compaction, memory extraction) sends the same bytes. Announcements still use the fresh
+snapshot's system messages when the snapshot applies to the model the prefix is built for and its
+system messages equal the fresh build byte for byte; otherwise the fresh build stays. This read path
+never writes — the write path is the main-loop record above. The conversation history therefore
+carries the recorded prefix while it matches, and every request that reads the history (main loop,
+compaction, memory extraction) sends the same bytes. Announcements still use the fresh
 build result. A record captures the leading system messages of the request that records it.
 
 ## Compaction, fork, rewind
@@ -86,16 +92,14 @@ build result. A record captures the leading system messages of the request that 
   `meta-user-context.md`).
 - Rewind does not change the snapshot.
 
-A system section added by a later CLI version (for example the token budget line, see
-`system-prompt-contract.md`) reaches an existing session only after its next successful compaction
-or session model change. Until then the session keeps its recorded system bytes; reminders that the
-new version adds to the history are appended and do not change the sent prefix. A session without a
-recorded snapshot is the exception: its next request records the current system. A system section
-that a later CLI version removes follows the same rule. The same rule covers the total-tokens reminder
-value, which can change between runs (CLI flag or App setting): when it is off, a snapshot that
-recorded the budget line keeps it; when it is on, a snapshot without the line stays without it. Both
-last until the next successful compaction or session model change; the countdown attachments follow
-the current value.
+A system section added or removed by a later CLI version (for example the token budget line, see
+`system-prompt-contract.md`), and a change to the total-tokens reminder value (CLI flag or App
+setting), reaches an existing session on its next applicable request: the recorded system is compared
+against the current rendering and, when they differ, the snapshot yields and is re-recorded. Reminders
+that the new version adds to the history are appended and do not change the sent prefix. A session
+without a recorded snapshot records the current system on its next request. The countdown attachments
+always follow the current value. An upgrade that genuinely changes the rendered prompt intentionally
+accepts a cache miss for that change; unchanged sessions keep byte-identical prefixes.
 
 ## Failure and compatibility
 

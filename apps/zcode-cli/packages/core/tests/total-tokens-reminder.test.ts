@@ -86,6 +86,12 @@ function leadingSystemText(request: ModelRequest): string {
     .join("");
 }
 
+/** 请求里非前导 system 的部分（历史 + 当前轮），按原顺序。 */
+function bodyMessages(request: ModelRequest): ModelInputMessage[] {
+  const firstNonSystem = request.messages.findIndex((message) => message.role !== "system");
+  return request.messages.slice(firstNonSystem);
+}
+
 /**
  * 后台通知开启的新一轮：首个请求不收集，工具批次后收集但不重新起算。
  * 真实用户消息会把 rolled 和旧 anchor 一起抵消；只有这类轮次能观察到计数器本身的状态。
@@ -592,7 +598,7 @@ describe("total-tokens reminder off by default", () => {
     expect(JSON.stringify(built.systemMessages)).not.toContain("<total_tokens>");
   });
 
-  it("replays stored reminders unchanged and keeps the snapshot line until the next compaction", async () => {
+  it("replays stored reminders unchanged and drops the budget line as soon as the switch is off", async () => {
     // 开关打开时写下的会话：提醒已落库，prompt 快照带预算行。
     reminderSwitch.enabled = true;
     const f = await fixture();
@@ -606,14 +612,17 @@ describe("total-tokens reminder off by default", () => {
     f.script({ input: 1200, output: 5, tool: true }, { input: 1300, output: 2 });
     await cold.runtime.executeTurn("after the switch is off");
     const resumed = f.mainRequests.slice(2);
-    // 已发的提醒按原位置、原字节回放，不新增；已发的消息只追加。
+    // 修复原因：开关是 runtime 创建时读一次的配置；冷恢复的新 runtime 关掉它后 leading system 是真实
+    // 变化（预算行消失），matchingPromptSnapshot 内容比对不命中，改用当前渲染并覆盖快照，不再冻结到
+    // 压缩。已发的提醒仍按原位置、原字节回放不新增；历史只追加不重写（system 例外：按当前配置重渲染）。
+    const lastLiveBody = bodyMessages(lastLive);
     for (const request of resumed) {
       expect(reminderValues(request)).toEqual([15_000_000, 14_998_995]);
-      expect(withoutCacheControl(request.messages.slice(0, lastLive.messages.length))).toEqual(
-        withoutCacheControl(lastLive.messages),
-      );
-      // 快照里记录的预算行保留到下一次压缩，system 字节不变。
-      expect(leadingSystemText(request)).toBe(leadingSystemText(lastLive));
+      expect(
+        withoutCacheControl(bodyMessages(request).slice(0, lastLiveBody.length)),
+      ).toEqual(withoutCacheControl(lastLiveBody));
+      expect(leadingSystemText(request)).not.toContain("<total_tokens>");
+      expect(leadingSystemText(request).endsWith(DEFAULT_SYSTEM_END)).toBe(true);
     }
 
     const result = await cold.internal.compactActiveConversation(
@@ -634,7 +643,7 @@ describe("total-tokens reminder off by default", () => {
 });
 
 describe("total-tokens reminder value per runtime", () => {
-  it("keeps a snapshot without the line when turned on at resume and adds the line after compaction", async () => {
+  it("adds the budget line immediately when turned on at resume and keeps it after compaction", async () => {
     // 关闭时写下的会话：没有提醒，prompt 快照没有预算行。
     reminderSwitch.enabled = false;
     const f = await fixture();
@@ -650,12 +659,15 @@ describe("total-tokens reminder value per runtime", () => {
     const resumed = f.mainRequests.slice(2);
     // 倒数提醒按当前值收集：真实消息以持久化的 usage（1102）起算，工具批次后 used = 1205 - 1102。
     expect(resumed.map(reminderValues)).toEqual([[15_000_000], [15_000_000, 14_999_897]]);
+    // 修复原因：开关是 runtime 创建时读一次的配置；冷恢复的新 runtime 打开它后 leading system 是真实
+    // 变化（预算行出现），matchingPromptSnapshot 内容比对不命中，改用当前渲染并覆盖快照，不再等压缩。
+    // 历史只追加不重写。
+    const lastLiveBody = bodyMessages(lastLive);
     for (const request of resumed) {
-      // system 按快照原字节发送，不补预算行；已发的消息只追加。
-      expect(leadingSystemText(request)).toBe(leadingSystemText(lastLive));
-      expect(withoutCacheControl(request.messages.slice(0, lastLive.messages.length))).toEqual(
-        withoutCacheControl(lastLive.messages),
-      );
+      expect(
+        withoutCacheControl(bodyMessages(request).slice(0, lastLiveBody.length)),
+      ).toEqual(withoutCacheControl(lastLiveBody));
+      expect(leadingSystemText(request).endsWith(`\n\n${TOTAL_TOKENS_SYSTEM_LINE}`)).toBe(true);
     }
 
     const result = await cold.internal.compactActiveConversation(

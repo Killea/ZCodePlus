@@ -4,10 +4,10 @@ ZCode stable system prompt is the long-lived behavioral contract for the main
 agent. It should be provider-visible, cache-friendly, and specific enough
 to make repository work evidence-first without mirroring runtime tool schemas.
 
-A main session sends the system blocks it recorded in its prompt snapshot, not
-the current text, until its next compaction or session model change. Changes
-to this contract reach existing sessions only at those points; see
-[Prompt Snapshot](prompt-snapshot.md).
+A main session sends the system blocks it recorded in its prompt snapshot while
+the current rendering produces the same bytes; a genuine change to the effective
+system takes effect on the next applicable request and the snapshot is re-recorded.
+See [Prompt Snapshot](prompt-snapshot.md).
 
 ## Goals
 
@@ -151,12 +151,12 @@ Not added: a paragraph telling the model that Edit works without a prior Read. Z
 Edit and Write still require a full Read first, so that advice would make the next
 Edit fail.
 
-Cache: a main session sends its recorded prompt snapshot ([Prompt Snapshot](prompt-snapshot.md)),
-so an existing session gets the two sections only after its next successful
-compaction or session model change. New sessions get them from the first request.
-An existing session that has no recorded snapshot (it was created before snapshots
-existed, or its snapshot could not be read) records the current system on its next
-request, so it gets them then.
+Cache: a main session sends its recorded prompt snapshot ([Prompt Snapshot](prompt-snapshot.md))
+while the current rendering is byte-identical, so an existing session picks up the two sections on
+its next request once the rendered system includes them, and the snapshot is re-recorded. New
+sessions get them from the first request. An existing session that has no recorded snapshot (it was
+created before snapshots existed, or its snapshot could not be read) records the current system on
+its next request, so it gets them then.
 
 Environment, model, date, and the Git snapshot are independent history-backed
 attachments; see [Meta User Context](meta-user-context.md).

@@ -43,7 +43,7 @@ import { throwIfTurnAborted } from "../helpers/turn-errors.js";
 import { buildProjectionAnchor } from "./projection-anchor.js";
 import { persistRuntimeReminderMessage } from "./runtime-reminder-persistence.js";
 import { supersedeContextComposition } from "../context-composition/state.js";
-import { promptSnapshotFor } from "../helpers/prompt-snapshot.js";
+import { matchingPromptSnapshot } from "../helpers/prompt-snapshot.js";
 import { resolveGenUiOutputDirectory } from "../helpers/gen-ui-output.js";
 import { collectSkillsListingAttachment } from "../../skills/listing.js";
 import { currentSkillCatalog } from "./context.js";
@@ -86,9 +86,15 @@ export function rebuildContextPrefix(
     },
   );
   const effectiveContextResult = runtime.contextBuilder.build();
-  // 主会话的 prompt 快照适用于这个模型时，system 用快照记录的字节，不用当前代码的渲染结果。
-  // 修复原因：system 原来每次按当前代码重建，升级或冷恢复后已发送的前缀字节改变，prompt cache 失效。
-  const snapshot = promptSnapshotFor(runtime, options.model);
+  // 修复原因：仅按模型复用快照会丢弃本轮新增的全局记忆，也会在取消选择后继续发送旧记忆。
+  // 仅当完整 system 逐字一致时才复用（保住 prompt cache）；不一致就用当前构建——这是读侧未命中，
+  // 不在这里写（本函数还服务临时模型/配置刷新/rewind，不能误改会话状态）；覆盖由记录边界的
+  // recordPromptSnapshot 判定（它才持有真实请求 entries 与会话模型写权限）。
+  const snapshot = matchingPromptSnapshot(
+    runtime,
+    options.model,
+    effectiveContextResult.systemMessages,
+  );
   const contextEntries: RuntimeMessageEntry[] = snapshot
     ? snapshot.system.map((message) => ({ message: structuredClone(message) }))
     : buildContextHistoryEntries(effectiveContextResult);

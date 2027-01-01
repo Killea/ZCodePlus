@@ -6435,22 +6435,22 @@ token 预算提醒默认关闭；CLI 参数 `--total-tokens-reminder on|off` 或
 | TT06 | 接 TT05：手动 `/compact`，再发一轮 Read                                                                                          | 都没有提醒                                                                                                     |
 | TT07 | 接 TT06：一轮 Read 后上游返回 prompt is too long，reactive 压缩后重试                                                            | 超限请求、重试和之后的工具批次都没有提醒                                                                       |
 | TT08 | 父会话启动 Explore 子 agent（后台），子 agent 一个 Read 后收尾；子 agent 完成的通知开启父会话新一轮                              | 子 agent 与父会话的请求都没有提醒，子 agent system 没有预算行                                                  |
-| TT09 | 首轮后退出应用，在 prompt 快照的 memory notes 段落的后面补上预算行（旧版本写下的快照），重启后再发一轮，然后 `/compact` 再发一轮 | 旧快照原样使用：system 是首轮 system 加上预算行，messages 里没有提醒；压缩后 system 按当前代码重建，与首轮相同 |
+| TT09 | 首轮后退出应用，在 prompt 快照的 memory notes 段落的后面补上预算行（旧版本写下的快照），重启后再发一轮，然后 `/compact` 再发一轮 | 旧快照不被沿用：重启后 system 按当前代码重建（无预算行，与首轮相同），messages 里没有提醒；压缩后 system 按当前代码重建，与首轮相同 |
 | TT10 | openai chat completions provider：一轮 Read 后收尾，再发一轮                                                                     | messages[0] 的 system 没有预算行，各请求都没有提醒                                                             |
 
 spec 位于 `conversation-session/goals/conversation-session-total-tokens-reminder.test.ts`，使用 case-local replay。开关打开时的计数、投影、compaction 累加、子 agent 与旧会话回放由 CLI 测试覆盖（测试通过 runtime 配置打开）；关闭时存档里的旧提醒原样回放也由 CLI 测试覆盖。
 
 ### 设置开关（TT11–TT13，2026-11-16 pending）
 
-设置页「Agent 能力 → 行为与工具」的「Token 预算提醒」开关只在创建 runtime 时读取：新建会话和不在内存中的会话恢复时生效，运行中的会话保持原值；切换前已建好的新任务草稿保持旧值，与 ToolSearch 设置相同。恢复时 system 的预算行跟随 prompt 快照（保持 static prefix），倒数提醒跟随新值。
+设置页「Agent 能力 → 行为与工具」的「Token 预算提醒」开关只在创建 runtime 时读取：新建会话和不在内存中的会话恢复时生效，运行中的会话保持原值；切换前已建好的新任务草稿保持旧值，与 ToolSearch 设置相同。恢复时 system 的预算行按当前开关渲染（与已记录快照不一致即覆盖重记），倒数提醒跟随新值。
 
 | ID   | 前置与动作                                                                                                                                             | 必须断言                                                                                                                                                                    |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | TT11 | 设置页打开开关（默认关，`setting.json` 写入 `totalTokensReminderEnabled: true`）；完整重启，让之后的草稿在打开后创建；新建任务 A，一轮 Read 后文字收尾 | 首个请求 system 以预算行结尾，messages 有 `<total_tokens>15000000 tokens left</total_tokens>`；工具批次后的请求有新的倒数提醒，值为 15000000 减去首个响应的 input 加 output |
 | TT12 | 接 TT11：设置页关闭开关，不重启；A 再发一轮 Read 后收尾；再新建任务 B，一轮文字                                                                        | A 的新一轮仍有预算行和新提醒（运行中切换不生效）；B 的 system 没有预算行，messages 没有 `<total_tokens>`                                                                    |
-| TT13 | 接 TT12：打开开关，完整重启后打开 B，发一轮文字                                                                                                        | system 没有预算行（快照）；新一轮的请求有 `<total_tokens>15000000 tokens left</total_tokens>`                                                                               |
+| TT13 | 接 TT12：打开开关，完整重启后打开 B，发一轮文字                                                                                                        | system 以预算行结尾（跟随当前开关，旧快照被覆盖）；新一轮的请求有 `<total_tokens>15000000 tokens left</total_tokens>`                                                                               |
 
-spec 位于 `conversation-session/goals/manual-review/pending/conversation-session-total-tokens-reminder-setting.test.ts`，使用 case-local replay。CLI 参数、Host 偏好的读取次数（含冷恢复读最新值）、fork 继承与子 agent 继承由 CLI 测试覆盖；关闭后冷恢复一个打开时写下的会话（预算行按快照保留、旧提醒原样回放、不新增提醒）由 core `total-tokens-reminder.test.ts` 和 TT09 覆盖。
+spec 位于 `conversation-session/goals/manual-review/pending/conversation-session-total-tokens-reminder-setting.test.ts`，使用 case-local replay。CLI 参数、Host 偏好的读取次数（含冷恢复读最新值）、fork 继承与子 agent 继承由 CLI 测试覆盖；关闭后冷恢复一个打开时写下的会话（预算行立即消失、旧提醒原样回放、不新增提醒）由 core `total-tokens-reminder.test.ts` 和 TT09 覆盖。
 
 ## 子智能体总在后台运行（AAB，2026-11-18 pending）
 
