@@ -4893,8 +4893,9 @@ async function seedUpstreamE2EModelConfig(specs: string[] = []) {
   const reasoningLevelCatalogSpec = isReasoningLevelCatalogSpec(specs);
   // 原因：pending 目录曾统一使用 240/80，导致普通续发插入无关 Compact，
   // 并在转正移动文件后改变测试语义。只有显式自动压缩场景使用小窗口。
+  // compact-pause 同样依赖小窗口把阈值钳到 0，用足量可总结历史触发主动压缩。
   const autoCompactSpec = specs.some((spec) =>
-    /conversation-session-(compact-auto|compact-auto-actions|goal-run-cases|model-switch-auto-compact|subagent-runtime-refresh)\.test\.ts$/.test(
+    /conversation-session-(compact-auto|compact-auto-actions|compact-pause|goal-run-cases|model-switch-auto-compact|subagent-runtime-refresh)\.test\.ts$/.test(
       spec,
     ),
   );

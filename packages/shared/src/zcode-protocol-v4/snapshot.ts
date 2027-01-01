@@ -482,6 +482,18 @@ export const goalIterationStateSchema = z.object({
 });
 export type GoalIterationState = z.infer<typeof goalIterationStateSchema>;
 
+// 「下次压缩上下文时暂停任务」（docs/conversation-product-protocol.md）：会话级一次性开关 +
+// park 事实。CLI runtime 内存态的投影副本；重开面板/切 client/重连据此重建开关与恢复入口。
+export const compactPauseStateSchema = z.object({
+  /** 一次性开关 armed 态；主动压缩触发即被消费，手动再开才恢复。 */
+  armed: z.boolean(),
+  /** 是否处于 park（等待恢复信号）。 */
+  paused: z.boolean(),
+  /** park 标识：单调递增；resume 命令回声它，防止迟到的 resume 释放后续 park。 */
+  parkId: z.number(),
+});
+export type CompactPauseState = z.infer<typeof compactPauseStateSchema>;
+
 export const goalStateSchema = z.object({
   // 完成后下一条真实输入隐藏摘要；不删除目标历史，旧客户端缺席按可见处理。
   summaryHidden: z.boolean().optional(),
@@ -579,6 +591,9 @@ export const conversationSnapshotSchema = z.object({
   modelTransition: sessionModelTransitionSchema.nullable().default(null),
   usage: sessionUsageStateSchema,
   queue: queueStateSchema,
+  // 「下次压缩上下文时暂停任务」会话事实。optional 只服务旧快照 wire 兼容；新 CLI 的初始态
+  // 和每次投影都始终携带该字段（同 subagents/workflowRuns 模式）。
+  compactPause: compactPauseStateSchema.optional(),
   pendingInteractions: z.array(pendingInteractionSchema),
   pendingCommands: z.array(commandStateSummarySchema),
   backgroundWorks: z.array(backgroundWorkSummarySchema),

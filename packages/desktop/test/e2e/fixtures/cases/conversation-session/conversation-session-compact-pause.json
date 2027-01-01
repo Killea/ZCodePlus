@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-compact-pause",
+  "spec": "./test/e2e/conversation-session/context/conversation-session-compact-pause.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-compact-pause.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "upstream-compact-pause-title-generic",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定构造标题 sidecar 响应，避免真实 provider 波动改变 case 状态窗口。"
+    },
+    {
+      "id": "upstream-compact-pause-context-seed",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定构造自动压缩的 usage、时序或工具边界，避免真实 provider 波动改变 case 状态窗口。"
+    },
+    {
+      "id": "upstream-compact-pause-trigger-text",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定构造自动压缩的 usage、时序或工具边界，避免真实 provider 波动改变 case 状态窗口。"
+    },
+    {
+      "id": "upstream-compact-pause-summary-success",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定构造自动压缩的 usage、时序或工具边界，避免真实 provider 波动改变 case 状态窗口。"
+    },
+    {
+      "id": "upstream-compact-pause-basic",
+      "kind": "main",
+      "source": "capture",
+      "timingPolicy": "recorded-stream"
+    }
+  ]
+}

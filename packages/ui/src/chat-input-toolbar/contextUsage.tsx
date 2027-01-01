@@ -13,7 +13,10 @@ import {
   type ZCodeContextUsageBreakdownItem,
   type ZCodeProvider,
 } from "@zcode/shared";
-import { TID_CHAT_CONTEXT_USAGE_TRIGGER } from "@zcode/shared/test-ids";
+import {
+  TID_CHAT_CONTEXT_USAGE_COMPACT_PAUSE,
+  TID_CHAT_CONTEXT_USAGE_TRIGGER,
+} from "@zcode/shared/test-ids";
 import {
   Context,
   ContextContentBody,
@@ -22,6 +25,7 @@ import {
 } from "@/components/ai-elements/context.js";
 import { cn } from "@/components/lib/utils.js";
 import { Progress } from "@/components/ui/progress.js";
+import { Switch } from "@/components/ui/switch.js";
 import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
 import { isSettingsTab } from "@/store/tabStore.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
@@ -268,6 +272,8 @@ export function ChatContextUsage({
   selectedProvider: _selectedProvider,
   intl,
   locale,
+  compactPauseArmed,
+  onSetCompactPause,
 }: {
   codingPlanUsageRemaining?: ChatCodingPlanUsageRemainingConfig;
   startPlanBalance?: ChatStartPlanBalanceConfig;
@@ -282,6 +288,10 @@ export function ChatContextUsage({
   locale: string;
   onSendCompressionCommand?: (command: string) => void;
   compressionDisabled?: boolean;
+  /** 「下次压缩上下文时暂停任务」投影事实（snapshot.compactPause.armed）；UI 不另存第二份。 */
+  compactPauseArmed?: boolean;
+  /** v4 setCompactPause 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
+  onSetCompactPause?: (enabled: boolean) => void;
 }) {
   const isWorkspaceVisible = useOptionalTabStore((state) =>
     !state.tabs.some((tab) => tab.id === state.activeTabId && isSettingsTab(tab)),
@@ -1098,6 +1108,37 @@ export function ChatContextUsage({
                 hasCodingPlanUsageRemaining,
               )}
             />
+          ) : null}
+          {onSetCompactPause ? (
+            // 「下次压缩上下文时暂停任务」一次性开关：只读投影 compactPause.armed，
+            // 派发 v4 setCompactPause；park 后的 waiting/恢复入口在 composer 上方
+            // 状态条（CompactPauseBanner），不依赖本面板（可能缺用量数据或被 modelLocked 抑制）。
+            <div
+              className={cn(
+                "flex items-center justify-between gap-3",
+                Boolean(
+                  (renderableTaskUsage && compactTokenUsageLabel) ||
+                  hasCodingPlanUsageRemaining ||
+                  hasStartPlanBalance,
+                ) && "border-t border-border pt-3",
+              )}
+            >
+              <div className="min-w-0 space-y-0.5">
+                <span className="block break-words text-ui-sm text-foreground-subtle">
+                  {intl.formatMessage({ id: "chat.contextUsage.compactPause" })}
+                </span>
+                <span className="block break-words text-ui-caption text-foreground-subtle">
+                  {intl.formatMessage({ id: "chat.contextUsage.compactPause.hint" })}
+                </span>
+              </div>
+              <Switch
+                size="sm"
+                data-testid={TID_CHAT_CONTEXT_USAGE_COMPACT_PAUSE}
+                aria-label={intl.formatMessage({ id: "chat.contextUsage.compactPause" })}
+                checked={compactPauseArmed === true}
+                onCheckedChange={(checked) => onSetCompactPause(checked)}
+              />
+            </div>
           ) : null}
         </ContextContentBody>
       </ContextContent>

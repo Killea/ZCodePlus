@@ -29,6 +29,7 @@ export function createInitialConversationSnapshot(
     goalStatus: null,
     compacting: false,
     goalVerifying: false,
+    compactPaused: false,
     queueLength: 0,
     autoDrain: true,
     activeWorkCount: 0,
@@ -76,6 +77,8 @@ export function createInitialConversationSnapshot(
       },
     },
     queue: { items: [], autoDrain: true },
+    // 「下次压缩上下文时暂停任务」初始事实；投影在 CompactPauseChanged 时始终携带更新。
+    compactPause: { armed: false, paused: false, parkId: 0 },
     pendingInteractions: [],
     pendingCommands: [],
     backgroundWorks: [],
@@ -106,6 +109,8 @@ export interface AvailabilityContext {
   autoDrain: boolean;
   /** 队首正被 composer 编辑态冻结（docs/ui/composer-edit-mode.md）；缺省 = 未冻结。 */
   queueHeadEditLocked?: boolean;
+  /** 「下次压缩上下文时暂停任务」当前处于 park（compactPause.paused）；缺省 = 未 park。 */
+  compactPaused?: boolean;
 }
 
 // availability 比 inputRouting 多读的两项：文件撤销的 session 锁（有 active work 或 pending
@@ -118,11 +123,14 @@ export interface SessionAvailabilityContext extends AvailabilityContext {
 /**
  * availability 只从一份完整状态派生（ProductProjection 在每个事件归约后传入 prospective 快照）。
  * 不能由各 reducer 的局部 patch 各算一次：同一事件里 control 与 pendingInteractions 可能由不同
- * patch 改写（例如带待处理权限请求时取消的 TurnComplete），各自基于事件前的状态计算，最后写入的
- * 那份会读到另一半的旧值。
+ * patch 改写（例如带待处理权限请求时取消的 TurnComplete），各自基于事件前的状态计算，最后写入
+ * 的那份会读到另一半的旧值。
  */
 export function availabilityContextOf(
-  snapshot: Pick<ConversationSnapshot, "control" | "goal" | "queue" | "pendingInteractions">,
+  snapshot: Pick<
+    ConversationSnapshot,
+    "control" | "goal" | "queue" | "pendingInteractions" | "compactPause"
+  >,
 ): SessionAvailabilityContext {
   const { activeWorks } = snapshot.control;
   return {
@@ -131,6 +139,8 @@ export function availabilityContextOf(
     // compacting 不是独立 phase（封闭枚举），从 activeWorks 派生。
     compacting: activeWorks.some((work) => work.kind === "compact"),
     goalVerifying: activeWorks.some((work) => work.kind === "goalVerifier"),
+    // compact-pause park 不是 activeWork（parked turn 注册为 regular），从 compactPause 事实派生。
+    compactPaused: snapshot.compactPause?.paused === true,
     queueLength: snapshot.queue.items.length,
     autoDrain: snapshot.queue.autoDrain,
     queueHeadEditLocked: snapshot.queue.items[0]?.editLock !== undefined,
@@ -145,10 +155,11 @@ export function availabilityContextOf(
 export function computeAvailability(
   context: SessionAvailabilityContext,
 ): SessionActionAvailability {
-  const { phase, goalStatus, compacting } = context;
+  const { phase, goalStatus, compacting, compactPaused } = context;
   const running = phase === "running" || phase === "prewarming";
-  const compact = compacting
-    ? // formal-proof: duplicateCompactRejected —— running/queued compact 操作锁去重。
+  const compact = compacting || compactPaused
+    ? // formal-proof: duplicateCompactRejected —— running/queued compact 操作锁去重；
+      // compact-pause park 期间手动 compact 同锁拒绝（spec「手动 compact 规则」）。
       denied("compactOperationLock")
     : phase === "draft"
       ? // formal-proof: idleCannotCompact —— 没有可压缩上下文。
@@ -165,15 +176,20 @@ export function computeAvailability(
     switchModelConfig: ALLOWED,
     setFollowupMode: ALLOWED,
     queueEdit: ALLOWED,
-    sendQueuedNow: compacting
-      ? denied("compactOperationLock")
-      : running
-        ? ALLOWED
-        : denied("sendQueuedNowRequiresRunning"),
+    // compact-pause park 是抢占禁止态：sendQueuedNow/pauseGoal 都会 abort 前台执行，
+    // 命令边界 compactPaused 守卫是强制层，这里是可见禁用层（spec「stop 禁用与抢占禁止」）。
+    sendQueuedNow: compactPaused
+      ? denied("compactPaused")
+      : compacting
+        ? denied("compactOperationLock")
+        : running
+          ? ALLOWED
+          : denied("sendQueuedNowRequiresRunning"),
     // 独立 pauseGoal 改变 target 产品态；verifier/notSatisfied 期间底层 target 仍是 active，
     // 因此也允许暂停，不能要求当前一定存在 provider abort controller。
-    pauseGoal:
-      goalStatus === "active" || goalStatus === "verifying" || goalStatus === "notSatisfied"
+    pauseGoal: compactPaused
+      ? denied("compactPaused")
+      : goalStatus === "active" || goalStatus === "verifying" || goalStatus === "notSatisfied"
         ? ALLOWED
         : denied(goalStatus === null ? "noGoalToPause" : "goalNotActive"),
     // resumeGoal = stopPausesActiveGoalTarget 的逆操作：仅 paused 可恢复。
@@ -203,6 +219,11 @@ export function computeInputRouting(
   // core 此时没有 steerable activeTurn，导致用户输入既不进 queue 也不进历史。
   if (context.goalVerifying) {
     return { mode: "enqueue", reasonCode: "goalVerifierAcceptsFutureInput" };
+  }
+  // compact-pause park：parked turn 是 regular work，phase=running 会在 guide 模式下选中
+  // steer；park 期间普通文本与 goal 一律 deferred 入队，不做即时 steer 或队列提升。
+  if (context.compactPaused) {
+    return { mode: "enqueue", reasonCode: "compactPausedAcceptsFutureInput" };
   }
   if (context.phase === "running" || context.phase === "prewarming") {
     return { mode: followupMode === "guide" ? "guide" : "enqueue" };
@@ -240,6 +261,7 @@ const REVISION_BEARING_PATCH_KEYS: ReadonlyArray<keyof StatePatch> = [
   "subagents",
   "goal",
   "plan",
+  "compactPause",
 ];
 
 export function deltaBumpsRevision(delta: ConversationDelta): boolean {

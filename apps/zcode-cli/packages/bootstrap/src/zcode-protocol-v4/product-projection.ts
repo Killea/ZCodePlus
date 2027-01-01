@@ -98,6 +98,7 @@ import type {
   ApiRetryState,
   AssistantTextRow,
   BackgroundWorkSummary,
+  CompactPauseState,
   ConversationDelta,
   ConversationRow,
   ConversationRowTarget,
@@ -2331,6 +2332,8 @@ export class ProductProjection {
         return this.onQueueAutoDrainChanged(event);
       case SessionEventType.FollowupModeChanged:
         return this.onFollowupModeChanged(event);
+      case SessionEventType.CompactPauseChanged:
+        return this.onCompactPauseChanged(event);
       case SessionEventType.SessionModeChanged:
         return this.onSessionModeChanged(event);
       case SessionEventType.TurnComplete:
@@ -5096,6 +5099,45 @@ export class ProductProjection {
     ];
   }
 
+  // 「下次压缩上下文时暂停任务」：CompactPauseChanged → compactPause 事实 + control.canStop。
+  // parked 时 canStop=false（UI 直接消费 canStop；命令边界 compactPaused 守卫是强制层）；
+  // 恢复后按剩余 activeWorks 还原。availability/inputRouting 由 materialize 从归约后的
+  // prospective 快照同源派生（availabilityContextOf 读 compactPause），这里不重复算 availability。
+  private onCompactPauseChanged(event: SessionEvent): ConversationDelta[] {
+    const payload = event.payload as { armed?: boolean; paused?: boolean; parkId?: number };
+    const next: CompactPauseState = {
+      armed: payload.armed === true,
+      paused: payload.paused === true,
+      parkId: typeof payload.parkId === "number" ? payload.parkId : 0,
+    };
+    const current = this.snapshot.compactPause;
+    if (
+      current?.armed === next.armed &&
+      current?.paused === next.paused &&
+      current?.parkId === next.parkId
+    ) {
+      return [];
+    }
+    const context = availabilityContextOf({ ...this.snapshot, compactPause: next });
+    return [
+      {
+        op: "state.updated",
+        patch: {
+          compactPause: next,
+          control: {
+            ...this.snapshot.control,
+            ...(next.paused
+              ? { canStop: false }
+              : this.snapshot.control.activeWorks.length > 0
+                ? { canStop: true }
+                : {}),
+          },
+          inputRouting: computeInputRouting(context, this.snapshot.config.followupMode),
+        },
+      },
+    ];
+  }
+
   /**
    * switchCollaborationMode：SessionModeChanged → config.mode。
    * 事件来源覆盖命令面（source=command）与 plan 工具路径（enterPlanMode/exitPlanMode，
@@ -6777,6 +6819,8 @@ export class ProductProjection {
       goal: goal === undefined ? this.snapshot.goal : goal,
       queue: queue ?? this.snapshot.queue,
       pendingInteractions: this.snapshot.pendingInteractions,
+      // compact-pause park 影响 inputRouting（park 期间 enqueue）；control 变化重算时带上当前事实。
+      compactPause: this.snapshot.compactPause,
     });
     return {
       control: next,

@@ -444,6 +444,10 @@ export interface V4ComposerToolbarProps {
     sourceModel: ModelSelectionSource | null,
   ) => Promise<void> | void;
   onSendCompressionCommand?: (command: string) => void;
+  /** 「下次压缩上下文时暂停任务」投影事实（snapshot.compactPause.armed）；UI 不另存第二份。 */
+  compactPauseArmed?: boolean;
+  /** v4 setCompactPause 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
+  onSetCompactPause?: (enabled: boolean) => void;
   /** 模型按钮上的一次性引导气泡；设置页覆盖工作区时不显示。 */
   modelGuide?: ModelConfigSelectGuide | null;
 }
@@ -477,6 +481,8 @@ function V4ComposerModelControlsImpl({
   onSelectModel,
   onSelectThought,
   onSendCompressionCommand,
+  compactPauseArmed,
+  onSetCompactPause,
   onRecoverCustomModelSelection,
   modelGuide = null,
 }: V4ComposerToolbarProps) {
@@ -1312,6 +1318,8 @@ function V4ComposerModelControlsImpl({
           locale={locale}
           onSendCompressionCommand={onSendCompressionCommand}
           compressionDisabled={disabled || recoveryPending}
+          compactPauseArmed={compactPauseArmed}
+          onSetCompactPause={onSetCompactPause}
         />
       ) : null}
       {/* 加速轮的模型由本次卡决定，选型菜单此时不可用，所以指示器优先于选型加载态。 */}

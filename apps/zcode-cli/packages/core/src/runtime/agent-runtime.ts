@@ -286,6 +286,11 @@ export class AgentRuntime {
   private currentTurnFileChanges: RuntimeTurnFileChangeMap = new Map();
   private lastAssistantCompletedAtMs?: number;
   private autoCompactConsecutiveFailures = 0;
+  // 「下次压缩上下文时暂停任务」一次性 armed 标志；会话内存态，主动压缩触发即消费。
+  // 与 autoCompactConsecutiveFailures 同层同所有者，park 闸在 autoCompactIfNeeded 读它。
+  private compactPauseArmed = false;
+  private compactPauseResume?: () => void;
+  private compactPauseParkId = 0;
   private runtimeCommandQueue: RuntimeCommandQueue;
   private runtimeCommandDrainActive = false;
   private activeForegroundExecution?: ActiveForegroundExecutionState;
@@ -778,6 +783,17 @@ export interface AgentRuntime {
   completeExternalQueueDrain(): void;
   /** v4 setFollowupMode：翻转 followup 路由模式（queue/guide，会话级）。 */
   setFollowupMode(options: { mode: "queue" | "guide"; traceContext?: TraceContext }): Promise<void>;
+  /**
+   * v4 setCompactPause：「下次压缩上下文时暂停任务」一次性 armed 开关（会话级，内存态）。
+   * arm 后从下一个未经过的主动压缩闸生效；触发即被消费。
+   */
+  setCompactPause(options: { enabled: boolean; traceContext: TraceContext }): Promise<void>;
+  /** v4 resumeCompactPause：park 的旁路恢复（不进 runtime 命令队列）；parkId 不匹配 = stale 不释放。 */
+  resumeCompactPause(
+    options: { parkId: number; traceContext: TraceContext },
+  ): Promise<import("./methods/compact-pause.js").ResumeCompactPauseResult>;
+  /** 命令边界 compactPaused 守卫的权威事实：当前是否处于 park。 */
+  isCompactPaused(): boolean;
   /** v4 switchModelConfig：模型选型变化后补发 ModelSelected（config/marker 投影）。 */
   emitModelSelected(options: {
     modelSelection: ModelSelection;

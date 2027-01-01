@@ -42,6 +42,27 @@ export class V4SessionIdleTimeoutError extends Error {
 }
 
 /**
+ * compact-pause park 守卫（命令边界）：park 后本轮只能恢复，不能 stop 或抢占
+ * （docs/conversation-product-protocol.md「stop 禁用与抢占禁止」）。投影 canStop=false
+ * 只覆盖可见按钮；这里在副作用前强制不变量，含其它 client 的 stale 命令。
+ * 内部 shutdown / 致命 abort 不走命令面（runtime park 闸自行释放 waiter），不受影响。
+ */
+export class V4CompactPausedGuardError extends Error {
+  readonly reasonCode = "compactPaused";
+  constructor(sessionId: string) {
+    super(`v4 compact-paused session cannot be stopped or preempted: ${sessionId}`);
+    this.name = "V4CompactPausedGuardError";
+  }
+}
+
+/** stop / 抢占路径共用守卫：parked 即拒，先于任何 abort/queue/goal 副作用。 */
+export function rejectIfCompactPaused(record: V4SessionRecordView): void {
+  if (record.app.runtime?.isCompactPaused?.()) {
+    throw new V4CompactPausedGuardError(record.app.sessionId);
+  }
+}
+
+/**
  * sendText：只做协议/held/model/附件校验，start/queue 交给同一 session 的 Core admission。
  * held（choice）时仍按 heldQueueDisposition 裁决。
  */
@@ -311,6 +332,8 @@ async function stop(
   envelope: CommandEnvelope,
 ): Promise<CommandResult | undefined> {
   const record = requireRecord(host, envelope.sessionId);
+  // compact-pause park：本轮只能恢复，stop 先于任何副作用拒绝（含 stale 命令）。
+  rejectIfCompactPaused(record);
   const payload = envelope.payload as CommandPayloadMap["stop"];
   const runtimeStop = record.app.runtime?.stopActiveForegroundExecution?.({
     expectedForegroundExecutionId: payload.expectedForegroundExecutionId,
@@ -427,6 +450,9 @@ export async function preemptActiveTurnAndWait(
     preserveQueueAutoDrainOnCancel?: boolean;
   },
 ): Promise<void> {
+  // compact-pause park：sendQueuedNow / 强制 start-now / 编辑重跑共用这条抢占路径，
+  // 守卫先于 foreground stop 与外层 controller abort。
+  rejectIfCompactPaused(record);
   const bootstrapAbortController = record.activeAbortController;
   // background notification 的 model-only turn 由 Core runtime command
   // 独立持有 foreground authority，不会创建 Bootstrap activeAbortController。

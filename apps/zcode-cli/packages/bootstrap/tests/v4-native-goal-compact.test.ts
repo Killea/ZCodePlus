@@ -15,6 +15,14 @@ function makeApp(overrides: Record<string, unknown> = {}) {
     runtime: {
       getActiveTurnInfo: vi.fn().mockReturnValue(undefined),
       setExecutionState: vi.fn().mockResolvedValue(undefined),
+      // compact-pause 命令面（setCompactPause / resumeCompactPause）与 stop/抢占守卫
+      // （rejectIfCompactPaused 读 isCompactPaused）共用的 runtime  seam；缺省未 park。
+      // resumeCompactPause / setCompactPause 不预设返回值：各用例按 resumed / stale /
+      // not_parked 自行 mockResolvedValue，避免字符串字面量被窄化。
+      isCompactPaused: vi.fn().mockReturnValue(false),
+      setCompactPause: vi.fn(),
+      resumeCompactPause: vi.fn(),
+      stopActiveForegroundExecution: vi.fn().mockResolvedValue(undefined),
     },
     getModel: vi.fn().mockReturnValue("primary-provider/default-model"),
     getThoughtLevel: vi.fn().mockReturnValue("high"),
@@ -620,5 +628,99 @@ describe("supports 分流（goal/compact 组）", () => {
   it("pauseGoal 已原生", () => {
     const executor = new V4CommandExecutor(makeHost(makeRecord()));
     expect(executor.supports("pauseGoal")).toBe(true);
+  });
+});
+
+// 「下次压缩上下文时暂停任务」命令面（docs/conversation-product-protocol.md 同名节）：
+// setCompactPause / resumeCompactPause 直达 runtime 控制方法（不进队列、不 submitPrompt、
+// 不 goal 续跑），且 stop / pauseGoal 等抢占路径经 rejectIfCompactPaused 先于副作用拒绝（CP05）。
+describe("v4 原生 compact pause 命令与 park 守卫", () => {
+  it("setCompactPause / resumeCompactPause 已原生", () => {
+    const executor = new V4CommandExecutor(makeHost(makeRecord()));
+    expect(executor.supports("setCompactPause")).toBe(true);
+    expect(executor.supports("resumeCompactPause")).toBe(true);
+  });
+
+  it("setCompactPause arm 直达 runtime 控制方法，不走 submitPrompt / steerTurn", async () => {
+    const app = makeApp();
+    const record = makeRecord({ app });
+    await new V4CommandExecutor(makeHost(record)).execute(
+      envelope("setCompactPause", { enabled: true }),
+    );
+    expect(app.runtime.setCompactPause).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true }),
+    );
+    expect(app.submitPrompt).not.toHaveBeenCalled();
+    expect(app.steerTurn).not.toHaveBeenCalled();
+  });
+
+  it("setCompactPause 只读子会话（subagent / workflow child）拒绝直接 arm，不触达 runtime", async () => {
+    const app = makeApp();
+    const record = makeRecord({ app, taskType: "subagent_child" });
+    await expect(
+      new V4CommandExecutor(makeHost(record)).execute(
+        envelope("setCompactPause", { enabled: true }),
+      ),
+    ).rejects.toMatchObject({ reasonCode: "guard.subagentReadOnly" });
+    expect(app.runtime.setCompactPause).not.toHaveBeenCalled();
+  });
+
+  it("resumeCompactPause：resumed 成功，stale / not_parked 为幂等 noop（非失败）", async () => {
+    const resumedApp = makeApp();
+    resumedApp.runtime.resumeCompactPause.mockResolvedValue("resumed");
+    await expect(
+      new V4CommandExecutor(makeHost(makeRecord({ app: resumedApp }))).execute(
+        envelope("resumeCompactPause", { parkId: 3 }),
+      ),
+    ).resolves.toBeUndefined();
+    expect(resumedApp.runtime.resumeCompactPause).toHaveBeenCalledWith(
+      expect.objectContaining({ parkId: 3 }),
+    );
+    expect(resumedApp.submitPrompt).not.toHaveBeenCalled();
+
+    const staleApp = makeApp();
+    staleApp.runtime.resumeCompactPause.mockResolvedValue("stale");
+    await expect(
+      new V4CommandExecutor(makeHost(makeRecord({ app: staleApp }))).execute(
+        envelope("resumeCompactPause", { parkId: 1 }),
+      ),
+    ).rejects.toMatchObject({ reasonCode: "compactPause.staleResume" });
+
+    const notParkedApp = makeApp();
+    notParkedApp.runtime.resumeCompactPause.mockResolvedValue("not_parked");
+    await expect(
+      new V4CommandExecutor(makeHost(makeRecord({ app: notParkedApp }))).execute(
+        envelope("resumeCompactPause", { parkId: 9 }),
+      ),
+    ).rejects.toMatchObject({ reasonCode: "compactPause.notParked" });
+  });
+
+  it("park 期间 stop 先于副作用拒绝（compactPaused），不触达 foreground stop", async () => {
+    const app = makeApp();
+    app.runtime.isCompactPaused.mockReturnValue(true);
+    const record = makeRecord({ app });
+    await expect(
+      new V4CommandExecutor(makeHost(record)).execute(envelope("stop", {})),
+    ).rejects.toMatchObject({ reasonCode: "compactPaused" });
+    expect(app.runtime.stopActiveForegroundExecution).not.toHaveBeenCalled();
+  });
+
+  it("park 期间 pauseGoal（抢占 controller abort）先于副作用拒绝，不读 target", async () => {
+    const app = makeApp();
+    app.runtime.isCompactPaused.mockReturnValue(true);
+    const record = makeRecord({ app });
+    await expect(
+      new V4CommandExecutor(makeHost(record)).execute(envelope("pauseGoal", {})),
+    ).rejects.toMatchObject({ reasonCode: "compactPaused" });
+    expect(app.readTarget).not.toHaveBeenCalled();
+  });
+
+  it("未 park 时 stop 不被 compactPaused 守卫拦截（对照：foreground stop 仍触达）", async () => {
+    const app = makeApp();
+    // isCompactPaused 缺省 false；守卫放行后 handler 继续，只断言不是 compactPaused 拒绝。
+    await new V4CommandExecutor(makeHost(makeRecord({ app })))
+      .execute(envelope("stop", {}))
+      .catch(() => {});
+    expect(app.runtime.stopActiveForegroundExecution).toHaveBeenCalled();
   });
 });

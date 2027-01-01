@@ -178,6 +178,9 @@ export const SessionEventType = {
   CompactFailed: "compact_failed",
   CompactBoundary: "compact_boundary",
   MicrocompactBoundary: "microcompact_boundary",
+  // 「下次压缩上下文时暂停任务」：armed/paused 投影事实变化时发射（会话级内存态，
+  // 冷恢复不重建；park 闸与 resume 命令共用，见 docs/conversation-product-protocol.md）。
+  CompactPauseChanged: "compact_pause_changed",
   RewindTriggered: "rewind_triggered",
   CheckpointCreated: "checkpoint_created",
   WorkspaceFileChangeSummary: "workspace_file_change_summary",
@@ -630,6 +633,15 @@ export interface TurnSteerEditLockChangedPayload {
 
 export interface QueueAutoDrainChangedPayload {
   autoDrain: boolean;
+}
+
+export interface CompactPauseChangedPayload {
+  /** 一次性开关 armed 态；主动压缩触发即被消费。 */
+  armed: boolean;
+  /** 是否处于 park（恢复 resolver 已挂载）。 */
+  paused: boolean;
+  /** park 标识：单调递增；resume 回声它，防止迟到的 resume 释放后续 park。 */
+  parkId: number;
 }
 
 export interface FollowupModeChangedPayload {
@@ -1394,6 +1406,7 @@ export type SessionEventPayload =
   | TurnSteerDrainedPayload
   | TurnSteerReorderedPayload
   | QueueAutoDrainChangedPayload
+  | CompactPauseChangedPayload
   | FollowupModeChangedPayload
   | TurnSteerRejectedPayload
   | TurnSteerDiscardedPayload

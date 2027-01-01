@@ -540,6 +540,10 @@ export interface ConversationComposerProps {
   ) => Promise<void> | void;
   /** context usage 面板的 /compact 入口（宿主走 v4 compact 命令）。 */
   onSendCompressionCommand?: (command: string) => void;
+  /** 「下次压缩上下文时暂停任务」投影事实（snapshot.compactPause.armed）；UI 不另存第二份。 */
+  compactPauseArmed?: boolean;
+  /** v4 setCompactPause 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
+  onSetCompactPause?: (enabled: boolean) => void;
   /** 模型按钮上的一次性引导气泡（如服务端规则切换了草稿模型）。 */
   modelGuide?: ModelConfigSelectGuide | null;
   /** v4 会话级错误（snapshot.control.lastError），展示在输入框上方。 */
@@ -665,6 +669,8 @@ function ConversationComposerImpl({
   onSwitchMode,
   onRecoverCustomModelSelection,
   onSendCompressionCommand,
+  compactPauseArmed,
+  onSetCompactPause,
   modelGuide = null,
   error,
   onDismissError,
@@ -1671,6 +1677,9 @@ function ConversationComposerImpl({
     isWebRemoteControl,
   });
   const canStop = Boolean(snapshot?.control.canStop);
+  // 「下次压缩上下文时暂停任务」park：agent 视角仍是 running（canStop=false 只是禁用停止）；
+  // busy 外观须由投影事实补足，否则 park 会显示成 idle（SessionPane isRunning 同理）。
+  const compactPaused = snapshot?.compactPause?.paused === true;
   const modifiedEnterReversesDelivery = modifiedEnterSubmits && canStop;
   const hasText = textPresence.trimmed;
   const hasDraftToSubmit =
@@ -2463,7 +2472,7 @@ function ConversationComposerImpl({
   // ACK 清空正文与消息投影不是同一时刻；提交及待投影命令共同覆盖首发交接窗口。
   // 完整视图浮窗（单行）运行中使用整秒摘要；消息流底部独立显示十分之一秒。
   const workingDurationLabel =
-    layout === "inline" && canStop
+    layout === "inline" && (canStop || compactPaused)
       ? formatConversationWorkDuration(workingDurationMs, intl, locale)
       : null;
   // 切回已有会话时 lease 先切换、快照后到；未知历史不能当作新草稿，
@@ -2476,7 +2485,7 @@ function ConversationComposerImpl({
         : intl.formatMessage({
             id: resolveChatPlaceholderKey({
               hasHistoryMessages: (snapshot?.rows.totalCount ?? 0) > 0,
-              isTaskProcessing: pending || inputPending || canStop,
+              isTaskProcessing: pending || inputPending || canStop || compactPaused,
               // 单行输入框放不下完整的新任务提示，沿用手机远控的短文案。
               compactNewTask: compactMobilePlaceholder || layout === "inline",
             }),
@@ -3109,6 +3118,8 @@ function ConversationComposerImpl({
               onSwitchMode={onSwitchMode}
               onRecoverCustomModelSelection={onRecoverCustomModelSelection}
               onSendCompressionCommand={onSendCompressionCommand}
+              compactPauseArmed={compactPauseArmed}
+              onSetCompactPause={onSetCompactPause}
               modelGuide={modelGuide}
             />
           </span>
@@ -3194,8 +3205,10 @@ function ConversationComposerImpl({
       modelSelectionState,
       modelSelectionView,
       onSelectThought,
+      compactPauseArmed,
       onRecoverCustomModelSelection,
       onSendCompressionCommand,
+      onSetCompactPause,
       onSwitchMode,
       modelGuide,
       pending,
@@ -3311,13 +3324,14 @@ function ConversationComposerImpl({
           workspaceIdentity={workspaceIdentity}
           remoteSessionId={remoteSessionId}
           isWebRemoteControl={isWebRemoteControl}
-          currentSessionBusy={canStop}
+          currentSessionBusy={canStop || compactPaused}
         />
       </>
     ),
     [
       activeConfigPicker,
       canStop,
+      compactPaused,
       configPickerScopeKey,
       disabled,
       runtimeBlocked,

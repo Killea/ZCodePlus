@@ -178,6 +178,22 @@ export interface AgentRuntimeTurnMethods {
     abortSignal: AbortSignal | undefined,
     context: AutoCompactLoopContext,
   ): Promise<AutoCompactOutcome>;
+  /** 「下次压缩上下文时暂停任务」：arm/解除一次性开关（会话级，内存态）。 */
+  setCompactPause(options: {
+    enabled: boolean;
+    traceContext: TraceContext;
+  }): Promise<void>;
+  /** 「下次压缩上下文时暂停任务」：park 的旁路恢复；parkId 不匹配 = stale 不释放。 */
+  resumeCompactPause(
+    options: { parkId: number; traceContext: TraceContext },
+  ): Promise<import("./methods/compact-pause.js").ResumeCompactPauseResult>;
+  /** 命令边界 compactPaused 守卫的权威事实：当前是否处于 park。 */
+  isCompactPaused(): boolean;
+  /** 「下次压缩上下文时暂停任务」park 闸本体；唯一调用点是 autoCompactIfNeeded 的主动路径。 */
+  parkForCompactPause(options: {
+    turnTraceContext: TraceContext;
+    abortSignal: AbortSignal | undefined;
+  }): Promise<void>;
   microcompactIfNeeded(
     turnTraceContext: TraceContext,
     events: SessionEvent[],

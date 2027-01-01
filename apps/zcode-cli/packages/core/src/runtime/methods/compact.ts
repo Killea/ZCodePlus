@@ -262,6 +262,13 @@ export async function autoCompactIfNeeded(
     return "rapid_refill_blocked";
   }
 
+  // 「下次压缩上下文时暂停任务」park 闸：只拦这条主动 token 策略路径（手动 /compact 与
+  // reactive 兜底不经过这里）。触发 = 一次合格的主动压缩尝试：armed 在闸内消费，下游 compact
+  // 随后 skipped/failed 也照样已消费；恢复后走同一条 compactActiveConversation 延续路径。
+  if (this.compactPauseArmed) {
+    await this.parkForCompactPause({ turnTraceContext, abortSignal });
+  }
+
   // 跳过压缩时无需构建 listing 工具合同；读取失败仍向上抛出，不计入压缩失败。
   const agentListingTools = context.getAgentListingTools?.();
   this.logger?.info("Auto compact started", {

@@ -497,6 +497,44 @@ background result 真正触发 model-only wake 时，无论 live 还是 cold 都
 
 auto compact 是系统插入的前置维护步骤，不占用户 queue。它围绕一个 `pendingAction` 运行；成功后继续 `pendingAction`。auto compact 被 stop 后不能继续执行 `pendingAction`；`pendingAction` 是回 held queue、保留为待用户确认还是丢弃，仍由 compact decision worksheet 确认。
 
+### 下次压缩上下文时暂停任务
+
+会话级一次性开关，让用户不点停止、不对 agent 说「继续」，就能挂起超长任务的下一个自动压缩点，随后一键恢复继续跑。开关渲染在 composer 工具栏的上下文用量面板（`ChatContextUsage`）内，与上下文占用/压缩入口同区；面板本身可能因用量数据缺失或 `modelLocked` 抑制而不渲染，此时开关随面板隐藏，但 waiting 指示与恢复入口必须独立于该面板、在 composer 上方状态条呈现（形态不限），保证 park 后始终可达。
+
+- **拦截范围**：只拦 ZCode 主动 token 策略触发的自动压缩（`autoCompactIfNeeded` 在 model step 边界判定超阈值），不拦手动 `/compact`，也不拦超限后的 reactive compact 兜底。一次性：下一次主动压缩触发即被消费并自动解除，除非用户手动再开。
+- **触发定义**：闸位于 rapid-refill 检查之后、`compactActiveConversation` 之前；armed 即触发「一次合格的主动压缩尝试」。恢复后下游 `compact-active` 仍可能因二次资格检查 `skipped` 或失败——一次性照样已消费，压缩结果处理以现有 outcome 分支为准；「running → success marker」是成功场景的验收，不是无条件保证。
+- **时序**：轮次间 arm 的开关保持 armed 直到该 runtime 下一次合格主动压缩检查；轮次中 arm 从下一个未经过的闸生效（含 mid-turn 工具边界），不追溯拦截已开始的压缩。触发前解除 = 不 park；解除已消费的开关不产生恢复效果。
+- **暂停（park，非中止）**：armed 且主动压缩触发时，turn loop 在压缩边界停下等恢复信号——不收口、不写 interrupt marker、不发 `TurnComplete(cancelled)`、不产生任何 user 消息。agent/模型视角这一轮始终是 `running`，只是请求被推迟、历史零变化，因此对 agent 完全透明（用户口径：偷偷「时间停止」）。
+- **恢复（复用现有延续，不新写）**：恢复入口 resolve 信号后走的就是现有 `autoCompactIfNeeded → compactActiveConversation → turn loop 下一个 model step` 同一条路径；压缩与正常自动压缩完全一致，压缩后上下文继续推进，agent 不感知暂停发生过。暂停期间上下文保持满的，恢复后照常压缩。
+- **恢复准入（旁路控制，不进队列）**：parked turn 仍占用 runtime 命令通道，恢复若排队会死锁——恢复命令经 V4 command admission 直达 runtime 控制方法，作为当前执行的旁路控制，不走 `submitPrompt`、队列提升或 goal 续跑（`resumeGoal` 类路径会因活跃 controller 被拒，恰是 compact resume 面临的条件，不能借用）。runtime 在发布 paused 前原子消费 armed 并装好恢复 resolver；恢复原子取用并清除 resolver、只 resolve 一次、容忍重复投递；以 park 标识（或等价 revision）做 stale-resume 防护，迟到的恢复不得释放下一次 park。不引入轮询、超时或第二状态所有者。
+- **stop 禁用与抢占禁止（命令边界强制）**：进入 park 后本轮只能恢复。投影禁用 stop 只覆盖可见按钮；不变量必须在命令边界强制——`compactPaused` 守卫在副作用前拒绝用户 stop 及全部等价抢占路径（`sendQueuedNow`、强制 start-now、编辑重跑抢占、goal pause 的 controller abort、来自其它 client 的 stale 命令），保留现有前台执行身份检查。内部 shutdown 与致命 abort 例外：释放 waiter、传播 abort，不启动压缩，不挂住 shutdown 生命周期。
+- **手动 compact 规则**：park 期间新的手动 `/compact` 一律按 `compactOperationLock` 拒绝（slash、面板、命令 preflight 一致）；park 前已入队的手动 compact 保留；恢复入口不受该队列项影响。普通后续文本与 goal 在 park 期间按 deferred input 排队，不做即时 steer 或队列提升。
+- **状态所有者**：armed / paused / 恢复 resolver 统一挂在 CLI runtime 的会话级状态上（单一所有者，与 `autoCompactConsecutiveFailures` 同层）；UI 经命令 arm/恢复、经会话投影只读展示，不另存第二份。会话内内存态，生命周期即驻留 runtime：runtime 重启（含 idle eviction）后 armed/paused 一并复位、恢复入口消失，旧执行不能凭丢失的 resolver 续跑。子代理与工作流 child 可达同一 regular turn loop，但不继承、不消费父开关；只读 child 会话拒绝直接 arm 命令。
+- **接口**：arm/解除、恢复各为一条会话命令（与 `pauseGoal`/`resumeGoal` 同组同形，经 `dispatchCommand` 派发，由 zcode-protocol-v4 command handler 落到 runtime）；compact-paused 经会话事件/投影下发，UI 据此渲染 waiting 指示（形态不限，banner 或行内元素均可）并禁用 stop。
+- **投影契约**（compact-paused 态，经 live 事件与快照下发，重开面板/切 client/重连都能重建；armed 与 paused 两个事实都要投影）：
+
+  | 投影事实 | parked 时 |
+  | --- | --- |
+  | `control.phase` | `running` |
+  | `control.sessionEnded` | `false` |
+  | `control.activeWorks` | 保留当前主/续跑 work 与执行身份 |
+  | `control.canStop` | `false`（stop 直接消费 `canStop`，无独立 `availability.stop`） |
+  | compact pause facts | `armed=false`、`paused=true`（含恢复目标标识如有） |
+  | 恢复可用性 | 仅当前 park 允许 |
+  | 抢占动作 | 一律 `compactPaused` 拒绝 |
+  | compact 时间线 | 恢复前不新增 compact running marker（不复用会置 `canStop:true` 的压缩 marker reducer） |
+
+  UI 侧须审计以 `canStop` 派生 `isRunning`/busy 信号的消费者（`SessionPane`、`ConversationComposer` 等），parked 不得显示为 idle。
+- **冷恢复**：pre-request park 可能只留下已持久化的 user input，transcript hydration 的默认终态分类不保证 `completedInterrupted`；实现时须单独验证该路径，防止误导性的成功显示。不需要持久 park marker。
+- **验收**：armed 后触发主动自动压缩 → turn 进入 park（投影 compact-paused，stop 不可用，waiting 指示出现）→ 点恢复 → compact `running → success` marker 出现、同一轮继续推进 → 全程 user 消息不增加、无 interrupt marker。E2E 最少覆盖：
+  - **CP01 pre-request happy path**：种足历史、经 `ChatContextUsage` arm、观察 armed 投影、发送触发 prompt、观察 park（running、stop 不可用、waiting 可见、开关已消费、无新 compact/主模型请求）；恢复后断言一次 auto compact running→success 且原模型请求继续。
+  - **CP02 mid-turn**：受控 in-flight 响应期间 arm，释放产工具响应，在下一个合格 model 边界 park；恢复前后同一 turn ID、前台执行 ID、user 消息 ID 与文本不变。
+  - **CP03 one-shot**：再次合格主动压缩正常执行不 park；显式再 arm 才再次 park；重复/迟到恢复不释放错误的 park。
+  - **CP04 scope**：手动 compact、reactive 兜底、低于阈值、历史不足、breaker 拒绝都不消费 armed；park 后下游 skipped/failed 单独覆盖。
+  - **CP05 exclusion**：直接 stop、stale 远端 stop、`sendQueuedNow`、强制 start-now、编辑抢占、goal pause 均不能中止 park；手动 compact 按新增规则拒绝。
+  - **CP06 recovery and isolation**：同 runtime 重连恢复入口可用；runtime 重启复位；其它会话、子代理与工作流 child 不能消费父开关。
+  - 触发判定用 `max(0, contextWindow − outputReserve − bufferTokens)`（bufferTokens 默认 13,000）；E2E 复用现有 auto-compact fixture（显式小窗口使阈值钳到 0，以足量可总结历史为触发条件），断言以触发 user input 被接纳后的 transcript 为基线，配合上游请求计数与有序事件。
+
 ### Goal
 
 | 值 | 含义 |

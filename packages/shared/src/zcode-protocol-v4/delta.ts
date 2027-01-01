@@ -15,6 +15,7 @@ import {
   backgroundWorkSummarySchema,
   activitySummaryDismissedSchema,
   commandStateSummarySchema,
+  compactPauseStateSchema,
   goalStateSchema,
   inputRoutingSchema,
   pendingInteractionSchema,
@@ -52,6 +53,8 @@ export const statePatchSchema = z.object({
   modelTransition: sessionModelTransitionSchema.nullable().optional(),
   usage: sessionUsageStateSchema.optional(),
   queue: queueStateSchema.optional(),
+  // 「下次压缩上下文时暂停任务」开关/park 事实；键级整体替换（键内不深合并）。
+  compactPause: compactPauseStateSchema.optional(),
   pendingInteractions: z.array(pendingInteractionSchema).optional(),
   pendingCommands: z.array(commandStateSummarySchema).optional(),
   backgroundWorks: z.array(backgroundWorkSummarySchema).optional(),

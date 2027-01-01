@@ -237,6 +237,7 @@ import { projectPendingGuideQueue } from "@/v4/pendingGuideProjection.js";
 import { ConversationQuotaBanner } from "@/v4/ConversationQuotaBanner.js";
 import { PendingCommandRecoveryBanner } from "@/v4/PendingCommandRecoveryBanner.js";
 import { AgentRuntimeExitBanner, useAgentRuntimeExitNotice } from "@/v4/AgentRuntimeExitBanner.js";
+import { CompactPauseBanner } from "@/v4/CompactPauseBanner.js";
 import { ComposerStatusRow, ConversationStatusPanel } from "@/v4/ConversationStatusPanel.js";
 import { SessionSubscriptionErrorPanel } from "@/v4/SessionSubscriptionErrorPanel.js";
 import { ConversationTimeline } from "@/v4/ConversationTimeline.js";
@@ -1800,7 +1801,9 @@ export function SessionPane({
     )?.interactionId ?? null;
   const panePresentation = useConversationPanePresentation();
   const isFloatingPresentation = panePresentation.presentation === "floating";
-  const isRunning = Boolean(snapshot?.control.canStop);
+  // compact-pause park：canStop=false 只是禁用停止，agent 视角仍在跑；busy 外观用投影事实补足。
+  const isRunning =
+    Boolean(snapshot?.control.canStop) || snapshot?.compactPause?.paused === true;
   const { reportFloatingStatus } = panePresentation;
   const floatingOwnerKey = sessionId ?? "__draft__";
   // 浮窗形态下由时间线上报最后一个回合（同一个 render unit 的运行状态、时长与最终回答）；
@@ -5626,6 +5629,40 @@ export function SessionPane({
     });
   }, [dispatchCommand, sessionId]);
 
+  // 「下次压缩上下文时暂停任务」开关：派发 v4 setCompactPause；开关态只读投影
+  // compactPause.armed，UI 不另存第二份（docs/conversation-product-protocol.md）。
+  const handleSetCompactPause = useCallback(
+    (enabled: boolean) => {
+      if (!sessionId) return;
+      void dispatchCommand("setCompactPause", { enabled }, sessionId).then((ack) => {
+        if (ack.status !== "accepted" && ack.status !== "noop") {
+          logger.warn(
+            `[v4-pane] setCompactPause 被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`,
+          );
+        }
+      });
+    },
+    [dispatchCommand, sessionId],
+  );
+
+  // park 恢复：回声投影 compactPause.parkId（stale-resume 防护）；旁路命令不进 runtime 队列，
+  // 恢复后走现有 autoCompactIfNeeded → compactActiveConversation → turn loop 延续路径。
+  const handleResumeCompactPause = useCallback(() => {
+    const current = snapshotRef.current;
+    if (!sessionId || current?.compactPause?.paused !== true) return;
+    void dispatchCommand(
+      "resumeCompactPause",
+      { parkId: current.compactPause.parkId },
+      sessionId,
+    ).then((ack) => {
+      if (ack.status !== "accepted" && ack.status !== "noop") {
+        logger.warn(
+          `[v4-pane] resumeCompactPause 被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`,
+        );
+      }
+    });
+  }, [dispatchCommand, sessionId]);
+
   const handleResumeGoal = useCallback(() => {
     const current = snapshotRef.current;
     if (!sessionId || !current?.availability.resumeGoal.allowed) return;
@@ -6710,6 +6747,8 @@ export function SessionPane({
       onSwitchMode={handleSwitchMode}
       onRecoverCustomModelSelection={handleRecoverCustomModelSelection}
       onSendCompressionCommand={handleSendCompressionCommand}
+      compactPauseArmed={snapshot?.compactPause?.armed === true}
+      onSetCompactPause={handleSetCompactPause}
       modelGuide={modelGuide}
       error={composerError}
       onDismissError={handleDismissComposerError}
@@ -6842,6 +6881,10 @@ export function SessionPane({
           sessionId={sessionId}
           canManage={isDesktop && !compactForRemoteControl}
         />
+      ) : null}
+      {/* compact-pause park 等待条：独立于上下文用量面板（面板可能被抑制），恢复入口始终可达。 */}
+      {snapshot?.compactPause?.paused === true ? (
+        <CompactPauseBanner onResume={handleResumeCompactPause} />
       ) : null}
       {runtimeExitBanner}
       {recoverableCommand ? (

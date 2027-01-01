@@ -6979,6 +6979,13 @@ const enUS: Record<string, string> = {
   "chat.contextUsageDescription":
     "Prompt text, tool calls, and responses all share this context window.",
   "chat.contextUsage.cacheHitRate": "Average cache hit rate",
+  "chat.contextUsage.compactPause": "Pause task on next context compaction",
+  "chat.contextUsage.compactPause.hint":
+    "The turn parks at the next automatic compaction and waits for you; resume to continue.",
+  "compactPause.waiting": "Paused before context compaction",
+  "compactPause.waiting.detail":
+    "This turn is parked at the next automatic context compaction. Resume to continue with compaction.",
+  "compactPause.resume": "Resume",
   "chat.contextUsage.breakdown": "Context sources",
   "chat.contextUsage.breakdown.messages": "Messages",
   "chat.contextUsage.breakdown.systemPrompt": "System prompt",

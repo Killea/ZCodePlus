@@ -3441,6 +3441,7 @@ export async function getTaskTokenUsage(
  * 避免配置操作驱动侧栏列表按活动时间重排。
  * - ModelSelected / SessionModeChanged：纯配置变更（切模型/切模式）。
  * - FollowupModeChanged：打开会话会自动同步 queue/guide 偏好；这是配置，不应刷新历史活动时间。
+ * - CompactPauseChanged：compact-pause 开关/park 事实翻转是会话级配置位，不应刷新历史活动时间。
  * - SessionTitleUpdated：标题是会话元数据；冷恢复会为了 v4 投影补发标题事件，
  *   不能因此把历史任务当成刚活动过并顶到列表最前。
  * - SessionResumed：打开/恢复会话是读取，不是活动。冷恢复路径刚把
@@ -3456,6 +3457,7 @@ function isNonActivitySessionEvent(event: SessionEvent): boolean {
     event.type === SessionEventType.ModelSelected ||
     event.type === SessionEventType.SessionModeChanged ||
     event.type === SessionEventType.FollowupModeChanged ||
+    event.type === SessionEventType.CompactPauseChanged ||
     event.type === SessionEventType.SessionTitleUpdated ||
     event.type === SessionEventType.SessionResumed ||
     event.type === SessionEventType.WorkspaceHookAdmissionUpdated ||

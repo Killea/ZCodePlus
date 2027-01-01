@@ -809,7 +809,10 @@ export function mergeColdConversationEvents(input: MergeInput): ColdEventMergeRe
       event.type === SessionEventType.SessionInputPromoted ||
       event.type === SessionEventType.TurnSteerReordered ||
       event.type === SessionEventType.QueueAutoDrainChanged ||
-      event.type === SessionEventType.FollowupModeChanged
+      event.type === SessionEventType.FollowupModeChanged ||
+      // compact-pause 开关/park 是 runtime 内存态（docs/conversation-product-protocol.md
+      // 「下次压缩上下文时暂停任务」）：进程死亡即丢，冷恢复不重建 armed/paused。
+      event.type === SessionEventType.CompactPauseChanged
     ) {
       recordDiagnostic(diagnostics, "cold_merge.settled_queue_event_suppressed", event);
       return;

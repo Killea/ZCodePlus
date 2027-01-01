@@ -12,6 +12,7 @@ import type {
   CommandPayloadMap,
   CommandResult,
 } from "@zcode/shared/zcode-protocol-v4";
+import { isReadonlyAgentSessionKind } from "@zcode/shared";
 import type { SteerTurnOptions, SubmitPromptOptions } from "../../../app/types.js";
 import { runWithSessionResidencyFinalization } from "../../../session-execution/index.js";
 import { inputIntentMetadata } from "../input-intent.js";
@@ -24,6 +25,8 @@ import {
   resolveSubmittedExecutionState,
   V4InputAdmissionRejectedError,
 } from "../input-admission.js";
+import { rejectIfCompactPaused } from "./session-flow.js";
+import { V4CommandNoopError } from "../../v4-gateway.js";
 
 /** goal/compact 组的裁决拒绝（gateway 捕获后进 ACK failed，message 透传给客户端）。 */
 export class V4GoalCompactRejectedError extends Error {
@@ -33,6 +36,7 @@ export class V4GoalCompactRejectedError extends Error {
       | "compactOperationLock"
       | "restoreWarning"
       | "guard.planGoalMutuallyExclusive"
+      | "guard.subagentReadOnly"
       | "emptyObjective"
       | typeof MODEL_UNAVAILABLE_REASON_CODE,
     message: string,
@@ -55,11 +59,14 @@ export function preflightCompactOperation(
   if (
     record.app.runtime.getActiveTurnInfo()?.kind === "compact" ||
     (controller && manualCompactControllers.has(controller)) ||
-    host.hasQueueItemKind?.(record.app.sessionId, "compact")
+    host.hasQueueItemKind?.(record.app.sessionId, "compact") ||
+    // 「下次压缩上下文时暂停任务」park 期间手动 compact 同锁拒绝（spec「手动 compact 规则」，
+    // slash/面板/命令 preflight 一致）；park 前已入队的 compact 不受影响。
+    record.app.runtime.isCompactPaused?.()
   ) {
     throw new V4GoalCompactRejectedError(
       "compactOperationLock",
-      "Compact is already running or queued",
+      "Compact is already running, queued, or paused for compaction",
     );
   }
   if (record.restoreWarning)
@@ -415,6 +422,8 @@ async function pauseGoal(
   envelope: CommandEnvelope,
 ): Promise<CommandResult | undefined> {
   const record = requireRecord(host, envelope.sessionId);
+  // compact-pause park：pauseGoal 会 abort 前台 controller，属抢占路径，先于副作用拒绝。
+  rejectIfCompactPaused(record);
   const target = await record.app.readTarget();
   if (!target || target.status !== "active") {
     return undefined;
@@ -492,6 +501,51 @@ function rejectUnavailableModel(
 }
 
 /**
+ * setCompactPause：「下次压缩上下文时暂停任务」一次性开关（会话级，内存态）。
+ * 只置位/解除，闸由 autoCompactIfNeeded 的主动路径消费；只读子会话（subagent/workflow
+ * child）拒绝直接 arm——它们与父开关无继承关系。
+ */
+async function setCompactPause(
+  host: V4CommandCoreHost,
+  envelope: CommandEnvelope,
+): Promise<CommandResult | undefined> {
+  const record = requireRecord(host, envelope.sessionId);
+  if (isReadonlyAgentSessionKind(record.taskType)) {
+    throw new V4GoalCompactRejectedError(
+      "guard.subagentReadOnly",
+      "Subagent sessions are read-only",
+    );
+  }
+  const payload = envelope.payload as CommandPayloadMap["setCompactPause"];
+  await record.app.runtime.setCompactPause({
+    enabled: payload.enabled,
+    traceContext: record.traceContext,
+  });
+  return undefined;
+}
+
+/**
+ * resumeCompactPause：park 的旁路恢复——parked turn 占用 runtime 命令通道，恢复经控制方法
+ * 直达（不进队列、不 submitPrompt、不 goal 续跑）。parkId 回声投影 compactPause.parkId；
+ * stale/not_parked（重复或迟到投递）为幂等 noop，不是失败。
+ */
+async function resumeCompactPause(
+  host: V4CommandCoreHost,
+  envelope: CommandEnvelope,
+): Promise<CommandResult | undefined> {
+  const record = requireRecord(host, envelope.sessionId);
+  const payload = envelope.payload as CommandPayloadMap["resumeCompactPause"];
+  const result = await record.app.runtime.resumeCompactPause({
+    parkId: payload.parkId,
+    traceContext: record.traceContext,
+  });
+  if (result !== "resumed") {
+    throw new V4CommandNoopError(`compactPause.${result === "stale" ? "staleResume" : "notParked"}`);
+  }
+  return undefined;
+}
+
+/**
  * goal 变更后的续跑（旧 continueGoalAfterChange 搬运，set/resume 两处共用）：
  * plan 模式或已有 active turn 时不续跑（只落库目标，用户后续显式推进）；
  * 否则上锁 → 后台 continueActiveTarget。模型准入已在目标写入前完成。
@@ -563,4 +617,11 @@ async function runGoalContinuationInBackground(
   await host.afterLegacyStateMutation?.(record, mutationReason);
 }
 
-export const goalCompactHandlers = { compact, pauseGoal, resumeGoal, sendGoalCommand };
+export const goalCompactHandlers = {
+  compact,
+  pauseGoal,
+  resumeGoal,
+  sendGoalCommand,
+  setCompactPause,
+  resumeCompactPause,
+};

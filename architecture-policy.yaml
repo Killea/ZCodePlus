@@ -2859,3 +2859,11 @@ exceptions:
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/adapters/src/model/gpu-handoff-hold.ts]
     reason: 本机 GPU 交接卸载模型期间的保活判定（docs/chat/gpu-handoff.md「卸载期间其他会话保活」）：只读助手原子写的 control.json 阶段，runner 在每次重试前调用决定是否把默认预算提升为 handoff-hold。只读、无副作用，与同目录 retry-budget.ts / runner-*.ts 同属适配层重试机制。接管 apps/zcode-cli 下的 adapters/src/model 目录需单独的边界整理，不在本次范围内。
+  - id: compact-pause-core-runtime-method
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/core/src/runtime/methods/compact-pause.ts]
+    reason: 「下次压缩上下文时暂停任务」runtime 方法（docs/conversation-product-protocol.md 同名节）：一次性开关 arm/解除、旁路恢复、park 闸本体与状态发射，由同目录 compact.ts autoCompactIfNeeded 主动路径与 methods/index.ts 挂载引用；与 compact.ts / steering.ts 同属未受管的 core runtime/methods 目录。接管 apps/zcode-cli/packages/core/src/runtime/methods 目录需单独的边界整理，不在本次范围内。
+  - id: compact-pause-ui-banner
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/v4/CompactPauseBanner.tsx]
+    reason: 「下次压缩上下文时暂停任务」parked 等待条（docs/conversation-product-protocol.md 同名节）：只读投影 compactPause.paused 的状态横幅加恢复按钮，仅由 SessionPane 调用；与 ConversationComposer / AgentRuntimeExitBanner 同属未受管的 ui v4 目录。接管 packages/ui/src/v4 目录需单独的边界整理，不在本次范围内。

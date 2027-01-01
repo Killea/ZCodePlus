@@ -618,6 +618,12 @@ export const TID_CHAT_MODE_SELECT_TRIGGER = "chat-mode-select-trigger";
 export const TID_CHAT_MODE_SELECT_ITEM = "chat-mode-select-item";
 /** 聊天工具栏 context 消耗按钮 */
 export const TID_CHAT_CONTEXT_USAGE_TRIGGER = "chat-context-usage-trigger";
+/** 上下文面板「下次压缩上下文时暂停任务」开关（v4 setCompactPause e2e 锚点） */
+export const TID_CHAT_CONTEXT_USAGE_COMPACT_PAUSE = "chat-context-usage-compact-pause";
+/** compact-pause parked 等待条（composer 上方，独立于上下文面板） */
+export const TID_COMPACT_PAUSE_BANNER = "compact-pause-banner";
+/** compact-pause 恢复按钮（v4 resumeCompactPause e2e 锚点） */
+export const TID_COMPACT_PAUSE_RESUME = "compact-pause-resume";
 /** 思考块折叠触发按钮 */
 export const TID_CHAT_REASONING_TRIGGER = "chat-reasoning-trigger";
 /** 思考块折叠内容容器 */

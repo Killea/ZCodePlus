@@ -216,6 +216,16 @@ export interface AgentRuntimeInternal
   currentTurnFileChanges: RuntimeTurnFileChangeMap;
   lastAssistantCompletedAtMs?: number;
   autoCompactConsecutiveFailures: number;
+  /**
+   * 「下次压缩上下文时暂停任务」一次性 armed 标志（docs/conversation-product-protocol.md
+   * 「下次压缩上下文时暂停任务」）。会话内存态、不跨 runtime 重启；主动压缩在边界判定超阈值
+   * 时消费并自动解除。park 闸只读它，恢复放行由 compactPauseResume 回调承接。
+   */
+  compactPauseArmed: boolean;
+  /** park 期间的恢复放行回调；未 park 为 undefined。resumeCompactPause 调用它让压缩继续。 */
+  compactPauseResume?: (() => void) | undefined;
+  /** park 标识：单调递增，park 闸装 resolver 时 +1；resume 回声它防 stale（迟到的 resume 不释放后续 park）。 */
+  compactPauseParkId: number;
   runtimeCommandQueue: RuntimeCommandQueue;
   runtimeCommandDrainActive: boolean;
   activeForegroundExecution?: ActiveForegroundExecutionState;

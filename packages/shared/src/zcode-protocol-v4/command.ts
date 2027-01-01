@@ -369,6 +369,13 @@ export const commandPayloadSchemas = {
   setFollowupMode: z.object({ mode: z.enum(["queue", "guide"]) }),
   pauseGoal: z.object({}),
   resumeGoal: z.object({}),
+  // 「下次压缩上下文时暂停任务」一次性开关（会话级，内存态）：enabled=false 解除；主动压缩
+  // 触发即被消费。不携 baseRevision：开关幂等，运行中 revision 频繁递增，CAS 只会误伤
+  // （同 editQueueItem 的豁免理由）。
+  setCompactPause: z.object({ enabled: z.boolean() }),
+  // park 的旁路恢复（不进 runtime 命令队列）：parkId 回声投影 compactPause.parkId；不匹配 =
+  // stale，不释放后续 park（stale-resume 防护，docs/conversation-product-protocol.md）。
+  resumeCompactPause: z.object({ parkId: z.number() }),
   cancelBackgroundWork: z.object({ workId: z.string() }),
   // cancel & resume：恢复一个已取消 / 被进程死亡
   // 打断的 dwf run。workId ≡ runId（与 cancelBackgroundWork 同一个身份等式）；`name` 可选，
