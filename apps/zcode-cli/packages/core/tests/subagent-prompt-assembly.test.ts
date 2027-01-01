@@ -364,11 +364,12 @@ describe("subagent provider-visible prompt assembly", () => {
     const systems = systemContents(childRequests[0]);
     expect(systems).toHaveLength(2);
     expect(systems[0]).toBe("You are ZCode, an interactive agent");
-    expect(systems[1]).toContain("You are an agent for ZCode CLI");
-    expect(systems[1]).toContain("Complete the task fully—don't gold-plate");
-    expect(systems[1]).toContain("the caller will relay this to the user");
-    expect(systems[1]).not.toContain("fully--don't gold-plate");
-    expect(systems[1]).not.toContain("key findings; the caller");
+    // 内建 general-purpose 提示词的唯一事实来源是 buildGeneralPurposeSystemPrompt
+    // （87314c8d 起为完整四段结构，SUBAGENTS.md「内建 general-purpose system prompt」）；
+    // 这里只断言组装链路带上了完整正文，逐条规则锁在 general-purpose-prompt.test.ts。
+    expect(systems[1]).toContain("You are an autonomous coding agent running as a delegated subagent");
+    expect(systems[1]).toContain("Complete the task fully");
+    expect(systems[1]).toContain("final assistant message is returned to the parent agent");
     expect(systems[1]).toContain("Agent threads always have their cwd reset between bash calls");
     expect(systems[1]).not.toContain("<env>");
     expect(allMessageText(childRequests[0])).toContain(
@@ -673,19 +674,18 @@ describe("subagent provider-visible prompt assembly", () => {
         )[0],
       ).toBe(`\n${expectedMemoryPrompt}`);
       const childToolNames = childRequests[0].tools.map((tool: any) => tool.name);
-      expect(childToolNames).toContain("Grep");
+      // embedded search 分支（capability.ts 默认开启）把 Glob/Grep 从父可见工具里隐藏，
+      // SUBAGENTS.md 规则 1 的交集（87314c8d）随之剔除 profile 显式声明的 Grep——
+      // 子代理实际拿到的只有持久记忆投影补进来的 Write 与协调器回包工具。
+      expect(childToolNames).not.toContain("Grep");
       expect(childToolNames).toContain("Write");
       expect(childToolNames).not.toContain("Edit");
       expect(childToolNames).not.toContain("Read");
-      expect(permissionRequests).toHaveLength(1);
-      expect(permissionRequests[0]).toMatchObject({
-        input: {
-          content: "Keep reviews concise.",
-          file_path: `${memoryRoot}/review-style.md`,
-        },
-        mode: "build",
-        toolName: "Write",
-      });
+      // 记忆目录内的 Write 命中 memory.file.markdown 路径豁免（applyMemoryFilePermission；
+      // fork 决策 2026-12-14 保留，spec docs/design/v2/tool/00-tool-change-chain.md
+      // 「前台 Memory 写入路径豁免保留」），子代理自主维护持久记忆不再弹确认；
+      // 上游 v4.2.0 改走 PermissionService 的 permissionRequests 断言在 fork 已过期。
+      expect(permissionRequests).toHaveLength(0);
       expect(fileSystemPort.createdDirectories).toContain(memoryRoot);
       expect(fileSystemPort.files[`${memoryRoot}/review-style.md`]).toBe("Keep reviews concise.");
       expect(

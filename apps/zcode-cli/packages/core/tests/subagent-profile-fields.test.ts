@@ -34,7 +34,9 @@ describe("single-field profile refresh through parent tools", () => {
       const updated = initial();
       if (field === "reasoning") updated.modelSelection!.options!.reasoningLevel = "high";
       if (field === "prompt") updated.systemPrompt = "PROFILE_CHANGED";
-      if (field === "tools") updated.tools = ["Grep"];
+      // embedded search 分支隐藏 Glob/Grep，SUBAGENTS.md 规则 1 的交集（87314c8d）会剔除
+      // profile 声明的 Grep；这里验证「tools 字段更新能传到 child」，夹具改用存活工具 Bash。
+      if (field === "tools") updated.tools = ["Bash"];
       scenario.update(updated);
       await scenario.turn([send(original.agentId, "RESUME_INPUT")]);
       await scenario.waitCompleted(original.agentId, 2);
@@ -108,7 +110,8 @@ describe("single-field profile refresh through parent tools", () => {
       const updated: AgentProfile = {
         ...initial(),
         systemPrompt: "PROFILE_NEXT_PARENT",
-        tools: ["Grep"],
+        // 同上：交集剔除 Grep，夹具改用存活工具 Bash 才能验证更新后的 tools 到达 child。
+        tools: ["Bash"],
         modelSelection: {
           providerId: "custom",
           modelId: "replacement",

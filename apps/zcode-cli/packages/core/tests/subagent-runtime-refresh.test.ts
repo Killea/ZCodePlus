@@ -101,7 +101,10 @@ describe("subagent turn snapshot", () => {
         expect(children).toHaveLength(2);
         for (const request of children) {
           const tools = request.tools?.map((tool) => tool.name);
-          expect(tools).toContain("Grep");
+          // embedded search 分支（capability.ts 默认开启）把 Glob/Grep 从父可见工具里隐藏，
+          // SUBAGENTS.md 规则 1 的交集（87314c8d）随之剔除 profile 显式声明的 Grep——
+          // 子代理只拿到 Memory 投影补进来的 Write/Edit 与协调器回包工具。
+          expect(tools).not.toContain("Grep");
           expect(tools).not.toContain("Read");
           expect(tools?.includes("Write")).toBe(mode === "enabled" || mode === "deny-edit");
           expect(tools?.includes("Edit")).toBe(mode === "enabled");

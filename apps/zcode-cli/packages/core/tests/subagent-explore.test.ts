@@ -4262,7 +4262,9 @@ describe("Explore subagent", () => {
       name: "reviewer",
       source: "user" as const,
       description: "Review",
-      tools: version === "old" ? ["Read"] : ["Grep"],
+      // embedded search 分支隐藏 Glob/Grep，SUBAGENTS.md 规则 1 的交集（87314c8d）会剔除
+      // profile 声明的 Grep；夹具改用存活工具 Bash 才能验证新 profile 的 tools 到达 child。
+      tools: version === "old" ? ["Read"] : ["Bash"],
       systemPrompt: `PROFILE_${version}`,
       modelSelection: {
         providerId: "custom",
@@ -4347,7 +4349,8 @@ describe("Explore subagent", () => {
     expect(request.content).not.toContain("PROFILE_old");
     expect(request.content).toContain("ORIGINAL_CHILD_INPUT");
     expect(request.content).toContain("RESUME_CHILD_INPUT");
-    expect(request.tools).toContain("Grep");
+    // 新 profile 的 tools 用存活工具 Bash（交集剔除 Grep，见上方夹具注释）。
+    expect(request.tools).toContain("Bash");
     expect(request.tools).not.toContain("Read");
     const modelEntry = (
       await sessionStore.sessionEntries({

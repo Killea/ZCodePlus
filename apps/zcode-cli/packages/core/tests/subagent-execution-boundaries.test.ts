@@ -5,7 +5,9 @@ import { createTestModelFactory } from "./test-runtime-model.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { setup, initial, done, spawn, send, assertProfile } from "./subagent-profile-scenario.js";
 
-const next = () => ({ ...initial(), systemPrompt: "PROFILE_CHANGED", tools: ["Grep"] });
+// embedded search 分支隐藏 Glob/Grep，SUBAGENTS.md 规则 1 的交集（87314c8d）会剔除
+// profile 声明的 Grep；夹具改用存活工具 Bash 才能验证更新后的 tools 到达 child。
+const next = () => ({ ...initial(), systemPrompt: "PROFILE_CHANGED", tools: ["Bash"] });
 
 describe("subagent definitions at execution boundaries", () => {
   it("fails the parent before model requests while preserving listing and the running child", async () => {
