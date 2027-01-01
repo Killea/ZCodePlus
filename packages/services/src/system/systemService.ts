@@ -454,8 +454,23 @@ export function createSystemService(options: CreateSystemServiceOptions = {}): I
       }
       const { revision, startedAt, guardian, phase } = control;
       // 其他会话阶段附带持有者 ID，仅供本机目录树解析标题和跳转。
-      if (control.session && control.session !== sessionId)
-        return { phase: "other", revision, ownerSessionId: control.session };
+      if (control.session && control.session !== sessionId) {
+        // 交接进行中（releasing/running/restoring）时额外投影等待标志与起始时间：
+        // 其他会话据此显示与持有者一致的橙色等待状态，而不是隐藏面板
+        // （docs/chat/gpu-handoff.md「卸载期间其他会话保活」）。failed 不算交接中。
+        const phaseActive = phase === "releasing" || phase === "running" || phase === "restoring";
+        // guardian 已死（主机重启 / 异常退出留下遗留记录）时不投影等待标志：与下方持有者分支的
+        // lost 检查对齐，避免 bystander 在无人实际推进恢复时一直显示「自动继续」
+        // （spec「遗留记录须核对存活进程再重试」）。
+        const guardianDead = guardian !== undefined && !(await gpuGuardianAlive(guardian));
+        const handoffActive = phaseActive && !guardianDead;
+        return {
+          phase: "other",
+          revision,
+          ownerSessionId: control.session,
+          ...(handoffActive ? { handoffActive: true, startedAt } : {}),
+        };
+      }
       // 守护进程异常消失时只投影可重试状态，助手仍须取得 flock 并复核子进程。
       const lost = guardian && phase !== "failed" && !(await gpuGuardianAlive(guardian));
       return { phase: lost ? "failed" : phase, revision, startedAt };

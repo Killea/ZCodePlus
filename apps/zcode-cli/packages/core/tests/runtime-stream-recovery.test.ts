@@ -158,3 +158,122 @@ describe("AgentRuntime reasoning-only stream recovery", () => {
     },
   );
 });
+
+describe("AgentRuntime GPU handoff hold waiting recovery", () => {
+  /**
+   * 实机 incident（2026-12-31 handoff job 0636ae3d）：持有者卸载模型时 bystander 在途流
+   * 收到 SSE error chunk {code: service_unavailable}（HTTP 200 内），core 的
+   * isRetryableStreamRecoveryFailure 不认它 → turn 直接失败。GPU 交接进行中时改为等待恢复。
+   */
+  function createHandoffFailure(): Error & { code?: string; context?: Record<string, unknown> } {
+    const error = new Error("inference engine is shutting down") as Error & {
+      code?: string;
+      context?: Record<string, unknown>;
+    };
+    error.code = "service_unavailable";
+    error.context = { reason: "gpu_unloading", retryable: false };
+    return error;
+  }
+
+  it("holds and re-issues any model error while a GPU handoff is active", async () => {
+    const sessionId = createSessionId("runtime-gpu-handoff-hold");
+    const eventStore = createTestSessionEventStore();
+    let modelCallCount = 0;
+    let recoveryRequest: any;
+
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        mode: "yolo",
+        modelSelection: createTestModelSelection("test/gpu-handoff-hold"),
+        modelStreaming: "on",
+        // GPU 交接进行中：到达 core 的模型错误一律等待恢复
+        // （docs/chat/gpu-handoff.md「卸载期间其他会话保活」）。
+        gpuHandoffHolding: async () => true,
+      },
+      {
+        eventStore,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            throw new Error("streaming path expected");
+          },
+          async *streamText(request: any) {
+            modelCallCount += 1;
+            if (modelCallCount === 1) {
+              yield { type: "text_delta", text: "partial answer before unload" };
+              throw createHandoffFailure();
+            }
+            recoveryRequest = request;
+            yield { type: "text_delta", text: "restored answer" };
+            yield {
+              type: "finish",
+              finishReason: "stop",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        } as never),
+      },
+    );
+
+    const result = await runtime.executeTurn("continue while the model is unloaded");
+    const events = await eventStore.getEvents(sessionId);
+
+    // 等待后重发，turn 完成；丢弃的 tail 不进入重发请求（与 stream recovery 同语义）。
+    expect(result.response).toBe("restored answer");
+    expect(modelCallCount).toBe(2);
+    expect(recoveryRequest.messages.filter((message: any) => message.role === "assistant")).toEqual(
+      [],
+    );
+    // 不占 stream recovery 预算、不发 StreamRecovery 事件（§5.5 nudge 同先例）。
+    expect(
+      events.filter(
+        (event) =>
+          event.type === SessionEventType.StreamRecoveryAnchorSelected ||
+          event.type === SessionEventType.StreamRecoveryTailDiscarded ||
+          event.type === SessionEventType.StreamRecoveryRetryStarted,
+      ),
+    ).toHaveLength(0);
+    expect(events.some((event) => event.type === SessionEventType.TurnError)).toBe(false);
+  });
+
+  it("fails the same non-retryable error when no GPU handoff is active", async () => {
+    const sessionId = createSessionId("runtime-gpu-handoff-none");
+    const eventStore = createTestSessionEventStore();
+    let modelCallCount = 0;
+
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      {
+        mode: "yolo",
+        modelSelection: createTestModelSelection("test/gpu-handoff-none"),
+        modelStreaming: "on",
+      },
+      {
+        eventStore,
+        modelFactory: createTestModelFactory({
+          async generateText() {
+            throw new Error("streaming path expected");
+          },
+          async *streamText() {
+            modelCallCount += 1;
+            yield { type: "text_delta", text: "partial answer" };
+            throw createHandoffFailure();
+          },
+        } as never),
+      },
+    );
+
+    const failure = await runtime
+      .executeTurn("fail when the model is gone")
+      .catch((error: unknown) => error);
+
+    // 无交接时 service_unavailable 非 retryable：不重发，按原路径失败。
+    expect(modelCallCount).toBe(1);
+    expect(failure).toBeInstanceOf(Error);
+    expect(
+      (await eventStore.getEvents(sessionId)).some(
+        (event) => event.type === SessionEventType.TurnError,
+      ),
+    ).toBe(true);
+  });
+});

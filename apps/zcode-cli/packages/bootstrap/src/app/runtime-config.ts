@@ -1,4 +1,5 @@
 import type { ConfigResult } from "@zcode/adapters/config";
+import { isGpuHandoffHolding } from "@zcode/adapters/model";
 import { GEN_UI_OUTPUT_ROOT_ENV } from "@zcode/shared/node";
 import { resolveInitialModelSelection, type ModelSelectionOptions } from "@zcode/provider";
 import { resolveBashTimeoutPolicy, type AgentProfile, type AgentRuntimeConfig } from "@zcode/core";
@@ -105,6 +106,10 @@ export function resolveAppRuntimeConfig(input: {
   const runtimeConfig: AgentRuntimeConfig = {
     ...options.runtimeConfig,
     genUiOutputRoot: (options.env ?? process.env)[GEN_UI_OUTPUT_ROOT_ENV],
+    // 本机 GPU 交接卸载期间全员保活（docs/chat/gpu-handoff.md「卸载期间其他会话保活」）：与
+    // model-factory 注入 adapter 的 gpuHandoffHolding 同源——core 流恢复在交接中一律等待恢复，
+    // 而不是按错误分类失败 turn；adapter 缺省不读文件，判定源只有助手原子写的 control.json。
+    gpuHandoffHolding: isGpuHandoffHolding,
     bashTimeoutPolicy:
       options.runtimeConfig?.bashTimeoutPolicy ??
       resolveBashTimeoutPolicy(options.env ?? process.env),

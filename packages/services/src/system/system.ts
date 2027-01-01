@@ -20,6 +20,8 @@ export interface GpuHandoffSnapshot {
   startedAt?: number;
   /** 仅 other 阶段：持有授权的会话 ID，供本机目录树解析标题和跳转。 */
   ownerSessionId?: string;
+  /** 仅 other 阶段且交接进行中（releasing/running/restoring）：其他会话据此显示橙色等待状态。 */
+  handoffActive?: boolean;
 }
 
 export interface ISystemService {

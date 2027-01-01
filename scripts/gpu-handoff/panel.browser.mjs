@@ -92,7 +92,22 @@ try {
   await page.locator("#switch").click();
   await panel.getByRole("button").click();
   await phase("idle");
-  console.log("GPU01/02 browser passed");
+  // GPU03：持有者 A 交接进行中时，会话 B 显示与持有者一致的橙色等待状态
+  // （docs/chat/gpu-handoff.md「卸载期间其他会话保活」）。
+  await page.selectOption("#stage", "running");
+  await page.locator("#switch").click();
+  await phase("other");
+  await panel.getByText("GPU 交接进行中").waitFor({ timeout: 5000 });
+  await panel.getByText("模型恢复后自动继续，无需操作。").waitFor({ timeout: 5000 });
+  assert.ok(
+    await panel.evaluate((el) => el.className.includes("bg-warning-surface")),
+    "bystander waiting panel should use the warning tone",
+  );
+  assert.ok(
+    (await panel.locator(".tabular-nums").count()) > 0,
+    "bystander waiting panel should show the elapsed timer",
+  );
+  console.log("GPU01/02/03 browser passed");
 } finally {
   await browser.close();
 }

@@ -49,9 +49,12 @@ export const GpuHandoffPanel = memo(function GpuHandoffPanel({
     });
   }, [owner]);
   if (!snapshot) return null;
-  const { phase, startedAt } = snapshot;
+  const { phase, startedAt, handoffActive } = snapshot;
   const available = phase === "available";
-  if (!canManage && (available || phase === "other")) return null;
+  // 其他会话在交接进行中显示与持有者一致的橙色等待状态，而不是隐藏面板
+  // （docs/chat/gpu-handoff.md「卸载期间其他会话保活」）。
+  const waiting = phase === "other" && handoffActive === true;
+  if (!canManage && (available || (phase === "other" && !waiting))) return null;
   const active = phase === "releasing" || phase === "running" || phase === "restoring";
   const action = available
     ? "enable"
@@ -71,7 +74,7 @@ export const GpuHandoffPanel = memo(function GpuHandoffPanel({
   const tone =
     phase === "failed"
       ? "bg-destructive-surface text-destructive-surface-foreground"
-      : active
+      : waiting || active
         ? "bg-warning-surface text-warning-surface-foreground"
         : phase === "idle"
           ? "bg-success-surface text-success-surface-foreground"
@@ -84,19 +87,23 @@ export const GpuHandoffPanel = memo(function GpuHandoffPanel({
     >
       <Icon className="size-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1 basis-40 break-words" role="status">
-        <span className="font-medium">{intl.formatMessage({ id: "gpu." + phase })}</span>
+        <span className="font-medium">
+          {intl.formatMessage({ id: waiting ? "gpu.waiting" : "gpu." + phase })}
+        </span>
         {phase === "other" && ownerGone ? (
           <div className="text-ui-caption" data-testid="gpu-handoff-owner-gone">
             {intl.formatMessage({ id: "gpu.other.deleted" })}
           </div>
         ) : null}
-        {active || phase === "failed" ? (
+        {waiting ? (
+          <div className="text-ui-caption">{intl.formatMessage({ id: "gpu.waiting.detail" })}</div>
+        ) : active || phase === "failed" ? (
           <div className="text-ui-caption">
             {intl.formatMessage({ id: "gpu." + phase + ".detail" })}
           </div>
         ) : null}
       </div>
-      {active && startedAt ? (
+      {(active || waiting) && startedAt ? (
         <span className="font-mono tabular-nums">{elapsed(startedAt)}</span>
       ) : null}
       {phase === "other" && owner ? (

@@ -1,6 +1,6 @@
 // GPU 交接 Host 投影与 release-orphan 守卫（docs/chat/gpu-handoff.md「定位持有者」）。
 // 助手调用被拦截并记录；真实助手行为由 scripts/gpu-handoff/handoff.test.mjs 覆盖。
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,6 +62,78 @@ describe("gpuHandoff other 阶段投影", () => {
       phase: "other",
       revision: REVISION,
       ownerSessionId: "A",
+    });
+  });
+
+  // 交接进行中（releasing/running/restoring）投影等待标志与起始时间，其他会话据此
+  // 显示与持有者一致的橙色等待状态（docs/chat/gpu-handoff.md「卸载期间其他会话保活」）。
+  it.each(["releasing", "running", "restoring"] as const)(
+    "交接进行中（%s）时向其他会话投影 handoffActive 与 startedAt",
+    async (phase) => {
+      await writeControl({
+        phase,
+        session: "A",
+        revision: REVISION,
+        startedAt: 1_735_689_600_000,
+      });
+      expect(await service().gpuHandoff({ sessionId: "B" })).toEqual({
+        phase: "other",
+        revision: REVISION,
+        ownerSessionId: "A",
+        handoffActive: true,
+        startedAt: 1_735_689_600_000,
+      });
+    },
+  );
+
+  it("failed 不算交接中，bystander 不投影等待标志", async () => {
+    await writeControl({
+      phase: "failed",
+      session: "A",
+      revision: REVISION,
+      startedAt: 1_735_689_600_000,
+    });
+    expect(await service().gpuHandoff({ sessionId: "B" })).toEqual({
+      phase: "other",
+      revision: REVISION,
+      ownerSessionId: "A",
+    });
+  });
+
+  it("guardian 已死（遗留记录）时 bystander 不投影等待标志", async () => {
+    // 与持有者视图 lost 检查对齐：guardian 死亡则无人推进恢复，不显示「自动继续」。
+    await writeControl({
+      phase: "running",
+      session: "A",
+      revision: REVISION,
+      startedAt: 1_735_689_600_000,
+      guardian: { pid: 999_999_999, start: "12345", boot: "boot" },
+    });
+    expect(await service().gpuHandoff({ sessionId: "B" })).toEqual({
+      phase: "other",
+      revision: REVISION,
+      ownerSessionId: "A",
+    });
+  });
+
+  it("guardian 存活时 bystander 仍投影等待标志", async () => {
+    // 用测试进程自身身份（starttime + boot_id）作存活 guardian；正常交接不被误伤。
+    const stat = await readFile("/proc/self/stat", "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const boot = (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
+    await writeControl({
+      phase: "running",
+      session: "A",
+      revision: REVISION,
+      startedAt: 1_735_689_600_000,
+      guardian: { pid: process.pid, start: fields[19], boot },
+    });
+    expect(await service().gpuHandoff({ sessionId: "B" })).toEqual({
+      phase: "other",
+      revision: REVISION,
+      ownerSessionId: "A",
+      handoffActive: true,
+      startedAt: 1_735_689_600_000,
     });
   });
 

@@ -18,6 +18,8 @@ const zhCN: Record<string, string> = {
   "gpu.error": "请求失败，请检查交接状态后重试。",
   "gpu.other.open": "前往：{title}",
   "gpu.other.deleted": "持有授权的会话已删除。",
+  "gpu.waiting": "GPU 交接进行中",
+  "gpu.waiting.detail": "模型恢复后自动继续，无需操作。",
   "codingPlan.credits.title": "加油包",
   "codingPlan.credits.info": "加油包使用说明",
   "codingPlan.credits.rules":

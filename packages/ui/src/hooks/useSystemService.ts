@@ -232,7 +232,9 @@ export function useGpuHandoff(sessionId: string) {
         setOffline(false);
         setSnapshot(result);
         if (!result) return;
-        if (result.phase !== "available" && result.phase !== "other") interval = 1000;
+        // 交接进行中的等待状态轮询更密（1s），让橙色等待面板及时随阶段变化。
+        if (result.handoffActive || (result.phase !== "available" && result.phase !== "other"))
+          interval = 1000;
       } catch {
         if (stopped || run !== sequence.current) return;
         setOffline(true);

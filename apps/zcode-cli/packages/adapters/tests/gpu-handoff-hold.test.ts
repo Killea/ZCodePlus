@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -53,5 +53,30 @@ describe("isGpuHandoffHolding", () => {
     expect(await isGpuHandoffHolding({ homedir: homedirFn })).toBe(false);
     await writeControl({});
     expect(await isGpuHandoffHolding({ homedir: homedirFn })).toBe(false);
+  });
+
+  it("does not hold when the recorded guardian is dead (stuck residual record)", async () => {
+    // 永不存在的 pid（超过 pid_max）→ /proc 读取 ENOENT → 死亡；无人推进恢复，按「没有交接」处理。
+    await writeControl({
+      phase: "running",
+      session: "A",
+      revision: "r",
+      guardian: { pid: 999_999_999, start: "12345", boot: "boot" },
+    });
+    expect(await isGpuHandoffHolding({ homedir: homedirFn })).toBe(false);
+  });
+
+  it("holds while the recorded guardian is alive", async () => {
+    // 用测试进程自身身份（starttime + boot_id）作存活 guardian；正常交接不被误伤。
+    const stat = await readFile("/proc/self/stat", "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const boot = (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
+    await writeControl({
+      phase: "running",
+      session: "A",
+      revision: "r",
+      guardian: { pid: process.pid, start: fields[19], boot },
+    });
+    expect(await isGpuHandoffHolding({ homedir: homedirFn })).toBe(true);
   });
 });

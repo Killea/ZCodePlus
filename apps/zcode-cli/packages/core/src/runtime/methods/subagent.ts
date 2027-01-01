@@ -365,6 +365,9 @@ export function createDefaultSubagentPort(
             // 非流式请求里也返回 SSE `data:` 帧，generateText 会按普通 JSON 解析并报
             // Invalid JSON response；继承父配置可让子 agent 与主链路走同一 streamText 语义。
             modelStreaming: this.config.modelStreaming,
+            // GPU 交接保活判定随父配置传播：子代理流式请求中途被卸载同样要等待恢复
+            // （docs/chat/gpu-handoff.md「卸载期间其他会话保活」）。
+            gpuHandoffHolding: this.config.gpuHandoffHolding,
             bashTimeoutPolicy: this.config.bashTimeoutPolicy,
             midConversationSystem: this.config.midConversationSystem,
             toolSearch: this.config.toolSearch,

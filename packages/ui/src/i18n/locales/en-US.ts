@@ -18,6 +18,8 @@ const enUS: Record<string, string> = {
   "gpu.error": "Request failed. Check the handoff status and try again.",
   "gpu.other.open": "Go to: {title}",
   "gpu.other.deleted": "The session holding this authorization was deleted.",
+  "gpu.waiting": "GPU handoff in progress",
+  "gpu.waiting.detail": "The model resumes automatically once it is restored.",
   "codingPlan.credits.title": "Credits packs",
   "codingPlan.credits.info": "Credits usage information",
   "codingPlan.credits.rules":

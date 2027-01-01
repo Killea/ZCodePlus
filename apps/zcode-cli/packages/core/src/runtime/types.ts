@@ -144,6 +144,12 @@ export interface AgentRuntimeConfig {
   planEnabled?: boolean;
   modelStreaming?: "off" | "on";
   streamingToolExecution?: "off" | "readOnly";
+  /**
+   * 本机 GPU 交接卸载期间的保活判定（docs/chat/gpu-handoff.md「卸载期间其他会话保活」）。
+   * 与 adapter 注入的 gpuHandoffHolding 同名同形：bootstrap 装配时注入 isGpuHandoffHolding，
+   * core 缺省不读文件；流恢复在交接中一律等待恢复，而不是按错误分类直接失败 turn。
+   */
+  gpuHandoffHolding?: () => Promise<boolean>;
   /** Session 创建时固定；缺省使用共享的模型上下文预算默认策略。 */
   modelContextBudgetStrategy?: "legacy" | "preflight-v1";
   maxTurns?: number;

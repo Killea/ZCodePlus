@@ -1,6 +1,6 @@
 import { resolveDeferredToolCall } from "../../tool/deferred-call.js";
 import { providerReplayPartMetadata, type ToolSearchExecutionContext } from "@zcode/contracts";
-import { TurnMachineImpl, createPartId } from "../deps.js";
+import { TurnMachineImpl, createPartId, traceContextToLogContext } from "../deps.js";
 import type {
   MessageId,
   Model,
@@ -216,7 +216,48 @@ export function createStreamingToolCoordinator(
       assistantCreatedAt: number,
       recoveryOptions: { failedRequestId?: string } = {},
     ) {
-      if (state.turnAbortSignal.aborted || !hasStreamRecoveryBudget(state)) return false;
+      if (state.turnAbortSignal.aborted) return false;
+      // GPU 交接卸载期间（docs/chat/gpu-handoff.md「卸载期间其他会话保活」）：到达这里的模型错误
+      // 一律等待恢复——丢弃未提交输出（或结算已接受工具）后重发，不占 stream recovery 预算、
+      // 不发 StreamRecovery 事件；重发请求的连接等待由 adapter 的 HandoffHold 承担，恢复后一并继续。
+      const gpuHandoffHolding = (await runtime.config.gpuHandoffHolding?.()) ?? false;
+      if (gpuHandoffHolding) {
+        if (acceptedToolCalls.size > 0) {
+          const settlement = await prepareAcceptedToolSettlement();
+          await commitAcceptedToolSettlement(
+            assistantCreatedAt,
+            { recoveredFromHandoffHold: true },
+            settlement,
+          );
+        } else {
+          abortController.abort();
+          state.turnAbortSignal.removeEventListener("abort", abortOnTurnCancel);
+          if (discardedReasoningBytes + discardedTextBytes + discardedToolInputBytes > 0) {
+            await persistDiscardedAssistantTail({
+              assistantMessageId: options.assistantMessageId,
+              assistantCreatedAt,
+              discardErrorData: {
+                message: "Partial assistant output was discarded before a GPU handoff hold retry.",
+              },
+              model: options.model,
+              runtime,
+              state,
+              traceContext: options.traceContext,
+            });
+          }
+        }
+        runtime.logger?.info(
+          "Model request held for GPU handoff recovery; will re-issue after the model is restored",
+          {
+            ...traceContextToLogContext(options.traceContext),
+            event: "model.gpu_handoff_hold",
+            module: "core.runtime",
+            status: "waiting",
+          },
+        );
+        return true;
+      }
+      if (!hasStreamRecoveryBudget(state)) return false;
       const recoveryEventOptions = {
         ...options,
         ...(recoveryOptions.failedRequestId

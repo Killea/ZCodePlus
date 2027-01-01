@@ -24,11 +24,21 @@ const services = {
         } else if (change.action === "enable" && !session) session = sessionId;
         else if (change.action === "disable" && session === sessionId) session = null;
       }
+      const heldByOther = !!session && session !== sessionId;
       return {
         phase: !session ? "available" : session === sessionId ? phase : "other",
         revision: "initial",
         startedAt: Date.now() - 4023000,
-        ...(!session || session === sessionId ? {} : { ownerSessionId: session }),
+        ...(heldByOther
+          ? {
+              ownerSessionId: session,
+              // 与 Host 投影一致：交接进行中（releasing/running/restoring）额外投影等待标志，
+              // 其他会话据此显示橙色等待状态（docs/chat/gpu-handoff.md「卸载期间其他会话保活」）。
+              ...(phase === "releasing" || phase === "running" || phase === "restoring"
+                ? { handoffActive: true }
+                : {}),
+            }
+          : {}),
       };
     },
   },
