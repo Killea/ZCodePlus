@@ -75,6 +75,9 @@ packages/desktop/resources/macos-window-bounds/
 __pycache__/
 *.pyc
 .zcode-runtime
+# ZCode plan-mode 会话计划文件：harness 按会话写入 <workspace>/.zcode/plans/（纯本地会话状态，
+# 见 docs/plan-mode-plan-file-compact-continuity.md）；pre-push 工作区检查含未跟踪文件，不忽略会挡 push。
+.zcode/plans/
 
 # CR-01：afterPack 生成的 NSIS helper define，按架构命名，不得入库
 packages/desktop/build/generated/
