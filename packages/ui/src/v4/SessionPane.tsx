@@ -3378,6 +3378,16 @@ export function SessionPane({
     if (result !== "sent") throw new Error(`workflow save request not sent: ${result}`);
   }, []);
 
+  /**
+   * compact 中断后的「重试」入口（marker status=cancelled）：重新派发 `/compact`。
+   * 与 handleSendWorkflowSaveRequest 同理经 ref 转一手——handleSendCompressionCommand
+   * 定义在本文件更下面，rowContext 的 memo 工厂同一次渲染里就会跑到，直接引会落进 TDZ。
+   */
+  const sendCompressionCommandRef = useRef<typeof handleSendCompressionCommand | null>(null);
+  const handleRetryCompact = useCallback(() => {
+    sendCompressionCommandRef.current?.("/compact");
+  }, []);
+
   const rowContext = useMemo<ConversationRowRenderContext>(
     () => ({
       workspacePath,
@@ -3396,6 +3406,9 @@ export function SessionPane({
       messageStreamShowReasoning,
       messageStreamShowTodos,
       onNavigateToRow: handleNavigateToRow,
+      // compact 中断后的「重试」：重新派发 /compact（model-only，对模型透明）。
+      // 与压缩入口同一道门（只读/未就绪不注入）；分享只读页走另一宿主，不经这里。
+      onRetryCompact: runtimeReady && sessionId && !readOnly ? handleRetryCompact : undefined,
       onOpenBrowserUrl,
       onOpenAutomationsMain,
       onOpenCodeViewer,
@@ -3474,6 +3487,7 @@ export function SessionPane({
       messageStreamShowReasoning,
       messageStreamShowTodos,
       handleNavigateToRow,
+      handleRetryCompact,
       onOpenBrowserUrl,
       onOpenAutomationsMain,
       onOpenCodeViewer,
@@ -5561,6 +5575,8 @@ export function SessionPane({
     },
     [createSubmissionFromComposer, dispatchSlashCommand, sessionId],
   );
+  // 上面那个 ref 的唯一赋值点（见 handleRetryCompact 的说明）。
+  sendCompressionCommandRef.current = handleSendCompressionCommand;
 
   // 本分支明确禁用 Esc 停止 Agent。窗口级按键会误杀无人值守的训练和整个回合，
   // 即使 GPU 守护进程恢复模型也无法续跑。这里仅连接停止按钮，合并上游时勿恢复 Esc 监听。

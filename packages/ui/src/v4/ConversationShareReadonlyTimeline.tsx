@@ -47,7 +47,7 @@ import type {
   ToolCallRow,
   UserInputRow,
 } from "@zcode/shared/zcode-protocol-v4";
-import { TID_V4_ROW, testId } from "@zcode/shared/test-ids";
+import { TID_CHAT_COMPACT_RETRY_BUTTON, TID_V4_ROW, testId } from "@zcode/shared/test-ids";
 import type { ModelSelectionView } from "@zcode/services";
 import { resolveProviderLabel } from "@/lib/registryProviderView.js";
 import { formatModelChangeLabel } from "@/v4/composer/modelTriggerDisplay.js";
@@ -62,6 +62,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible.js";
+import { Button } from "@/components/ui/button.js";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
 import {
   ConversationShareWorkflow,
@@ -190,6 +191,7 @@ function MarkerDividerRow({
   label,
   running = false,
   onClick,
+  footer,
 }: {
   rowId: number;
   markerType: TimelineMarkerRow["marker"]["type"];
@@ -201,10 +203,14 @@ function MarkerDividerRow({
   running?: boolean;
   /** 传入即整行可点（fork→跳父会话）；不传为静态分隔线。 */
   onClick?: () => void;
+  /** marker 下方的附加行（compact 中断后的「重试」入口）；不传时保持单行分隔线视觉。 */
+  footer?: ReactNode;
 }) {
   const clickable = Boolean(onClick);
-  const rowClassName =
-    "flex w-full items-center gap-3 px-4 py-2 text-ui-base text-[var(--color-foreground-subtle)]";
+  // footer 在场才切列布局（横线行 + 居中附加行）；无 footer 的既有视觉逐字保持。
+  const rowClassName = footer
+    ? "flex w-full flex-col items-center gap-1.5 px-4 py-2 text-ui-base text-[var(--color-foreground-subtle)]"
+    : "flex w-full items-center gap-3 px-4 py-2 text-ui-base text-[var(--color-foreground-subtle)]";
   const inner = (
     <>
       <div aria-hidden="true" className="h-px min-w-8 flex-1 bg-border/50" />
@@ -218,6 +224,14 @@ function MarkerDividerRow({
       </span>
       <div aria-hidden="true" className="h-px min-w-8 flex-1 bg-border/50" />
     </>
+  );
+  const content = footer ? (
+    <>
+      <div className="flex w-full items-center gap-3">{inner}</div>
+      {footer}
+    </>
+  ) : (
+    inner
   );
   if (onClick) {
     // 整行 <button>（对齐旧版 fork divider）：hover 变亮 + 文案下划线示意可点。
@@ -234,7 +248,7 @@ function MarkerDividerRow({
         onClick={onClick}
         className={`group/marker ${rowClassName} text-left transition-colors hover:text-[var(--color-foreground)]`}
       >
-        {inner}
+        {content}
       </button>
     );
   }
@@ -249,7 +263,7 @@ function MarkerDividerRow({
       data-testid={testId(TID_V4_ROW, String(rowId))}
       className={rowClassName}
     >
-      {inner}
+      {content}
     </div>
   );
 }
@@ -269,6 +283,7 @@ export const ConversationTimelineMarkerDivider = memo(function ConversationTimel
   isOfficeMode = false,
   modelSelectionView = null,
   onNavigateToRow,
+  onRetryCompact,
 }: {
   row: TimelineMarkerRow;
   isOfficeMode?: boolean;
@@ -276,6 +291,8 @@ export const ConversationTimelineMarkerDivider = memo(function ConversationTimel
   modelSelectionView?: ModelSelectionView | null;
   /** fork 跳父会话；只读页不传。 */
   onNavigateToRow?: (sessionId: string, rowId: number) => void;
+  /** compact 中断（status=cancelled）后的「重试」入口；只读页/未注入宿主不传，不渲染按钮。 */
+  onRetryCompact?: () => void;
 }) {
   const { intl } = useZCodeIntl();
   const marker = row.marker;
@@ -389,6 +406,21 @@ export const ConversationTimelineMarkerDivider = memo(function ConversationTimel
   if (!view) {
     return null;
   }
+  // compact 中断（cancelled →「上下文压缩已中断」）后的「重试」入口：重新派发 /compact
+  // （model-only 维护命令，对模型透明）。宿主注入才渲染；分享只读页不传。
+  // docs/conversation-product-protocol.md「Compact 中断后的重试入口」。
+  const retryFooter =
+    marker.type === "compact" && marker.status === "cancelled" && onRetryCompact ? (
+      <Button
+        type="button"
+        variant="link"
+        size="xs"
+        data-testid={testId(TID_CHAT_COMPACT_RETRY_BUTTON, String(row.rowId))}
+        onClick={onRetryCompact}
+      >
+        {intl.formatMessage({ id: "chat.contextCompaction.retry" })}
+      </Button>
+    ) : null;
   return (
     <MarkerDividerRow
       rowId={row.rowId}
@@ -408,6 +440,7 @@ export const ConversationTimelineMarkerDivider = memo(function ConversationTimel
       label={view.label}
       running={view.running}
       onClick={handleClick}
+      footer={retryFooter}
     />
   );
 });

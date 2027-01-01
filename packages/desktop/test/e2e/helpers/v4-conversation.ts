@@ -10,6 +10,7 @@ import {
   TID_CHAT_ERROR_DETAILS_BUTTON,
   TID_CHAT_ATTACHMENT_BUTTON,
   TID_CHAT_ATTACHMENT_MENU_ITEM,
+  TID_CHAT_COMPACT_RETRY_BUTTON,
   TID_CHAT_MODE_SELECT_ITEM,
   TID_CHAT_MODE_SELECT_TRIGGER,
   TID_CHAT_MODEL_SELECT_GROUP,
@@ -1604,6 +1605,37 @@ export async function waitForV4CompactMarker(
       timeout,
       timeoutMsg: `v4 compact marker 未达到 ${expected.origin}/${expected.status}`,
     },
+  );
+}
+
+/** compact 中断 marker 下的「重试」按钮数量（testid 动态后缀为 rowId，前缀匹配）。 */
+export function getV4CompactRetryButtonCount(paneId: string = V4_MAIN_PANE_ID): Promise<number> {
+  return browser.execute(
+    (paneTestId, prefix) => {
+      const pane = document.querySelector<HTMLElement>(`[data-testid="${paneTestId}"]`);
+      return pane?.querySelectorAll<HTMLElement>(`[data-testid^="${prefix}"]`).length ?? 0;
+    },
+    testId(TID_V4_SESSION_PANE, paneId),
+    TID_CHAT_COMPACT_RETRY_BUTTON,
+  );
+}
+
+/** 等待并点击第一个 compact「重试」按钮；缺席即超时失败（DOM click 触发 React onClick）。 */
+export async function clickV4CompactRetry(timeout = 15000) {
+  await browser.waitUntil(
+    async () =>
+      browser.execute(
+        (paneTestId, prefix) => {
+          const pane = document.querySelector<HTMLElement>(`[data-testid="${paneTestId}"]`);
+          const button = pane?.querySelector<HTMLElement>(`[data-testid^="${prefix}"]`);
+          if (!button) return false;
+          button.click();
+          return true;
+        },
+        testId(TID_V4_SESSION_PANE, V4_MAIN_PANE_ID),
+        TID_CHAT_COMPACT_RETRY_BUTTON,
+      ),
+    { timeout, timeoutMsg: "compact 重试按钮没有出现" },
   );
 }
 

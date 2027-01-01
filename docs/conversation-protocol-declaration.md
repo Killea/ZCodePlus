@@ -552,6 +552,7 @@ noop marker，但 UI/CLI 不能静默移除。queued manual compact 失败或被
 - 自动 compact 最多重试 3 次。
 - 手动 compact 不自动重试。
 - 自动 compact 成功后，必须继续执行触发它的 `pendingAction`，除非用户在 compact 期间停止。
+- 手动 compact 被 stop（timeline 标记 interrupted，marker `cancelled`）后，UI 在该 marker 下方提供「重试」入口：点击重新派发 `/compact`（model-only 维护命令，对模型透明，不产生 user row）；分享只读页不注入；`failed` 终态暂不挂重试。详见 conversation-product-protocol.md「Compact 中断后的重试入口」。
 
 仍待确认的自动 compact 分支：
 

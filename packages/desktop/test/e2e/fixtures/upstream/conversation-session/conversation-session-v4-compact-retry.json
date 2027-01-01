@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-v4-compact-retry",
+  "spec": "./test/e2e/conversation-session/context/conversation-session-v4-compact-retry.test.ts",
+  "fixtures": [
+    {
+      "id": "v4-compact-retry-title",
+      "description": "E2E_V4_COMPACT_RETRY_SEED 首发的 case-local 标题生成响应。",
+      "metadata": {
+        "kind": "common",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "E2E_V4_COMPACT_RETRY_SEED 首发会触发默认 title sidecar；固定 case-local 标题响应，避免 default replay 回退 legacy provider-basic，并用该首发 marker 隔离跨 case 匹配。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_V4_COMPACT_RETRY_SEED"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "id": "v4-compact-retry-title",
+          "inputTokens": 64,
+          "outputTokens": 8,
+          "text": "{\"title\":\"V4 Compact Retry E2E\"}"
+        }
+      }
+    },
+    {
+      "id": "v4-compact-retry-seed",
+      "description": "重试入口门禁：首轮固定文本回复，形成待压缩的历史。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "compact 需要一段已完成历史；首轮只需稳定产出可被压缩的 assistant 文本。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_V4_COMPACT_RETRY_SEED"],
+        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "id": "v4-compact-retry-seed",
+          "inputTokens": 80,
+          "outputTokens": 8,
+          "text": "V4_COMPACT_RETRY_SEED_OK"
+        }
+      }
+    },
+    {
+      "id": "v4-compact-retry-interrupt",
+      "description": "重试入口门禁：第一次手动 compact 的受控流，message_start 后挂起供 stop 中断。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "controlled-stream",
+        "source": "synthetic",
+        "syntheticReason": "stop 中断 compact 需要流内可停止的窗口；受控流在首段后挂起，clickV4Stop abort 即触发 interrupted，不依赖真实模型耗时。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_V4_COMPACT_RETRY_SEED",
+          "CRITICAL: Respond with TEXT ONLY",
+          "V4_COMPACT_RETRY_SEED_OK",
+          "\"stream\":true"
+        ],
+        "bodyExcludes": ["Generate a concise title"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "cache-control": "no-cache",
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "releaseAfterChunks": 1,
+        "chunks": [
+          {
+            "text": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"upstream-e2e-v4-compact-retry-interrupt\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":120,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":0,\"service_tier\":\"standard\"}}}\n\n"
+          },
+          {
+            "text": "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+          },
+          {
+            "text": "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"V4 compact retry summarized the existing session without tools.\"}}\n\n"
+          },
+          {
+            "text": "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+          },
+          {
+            "text": "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":12}}\n\n"
+          },
+          {
+            "text": "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "v4-compact-retry-success",
+      "description": "重试入口门禁：重试 compact 的 streaming summary 成功响应。",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "重试的核心断言是重新派发 /compact 后产出 running → success marker；summary 文案固定即可。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_V4_COMPACT_RETRY_SEED",
+          "CRITICAL: Respond with TEXT ONLY",
+          "V4_COMPACT_RETRY_SEED_OK",
+          "\"stream\":true"
+        ],
+        "bodyExcludes": ["Generate a concise title"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "delayMs": 300,
+        "text": {
+          "id": "v4-compact-retry-success",
+          "inputTokens": 256,
+          "outputTokens": 64,
+          "text": "<analysis>V4 manual compact retry e2e summarized the existing session without tools.</analysis>\n\n<summary>Conversation so far: the user asked the assistant to reply with V4_COMPACT_RETRY_SEED_OK for the initial verification turn, and the assistant did. No files or tools were required.</summary>"
+        }
+      }
+    }
+  ]
+}

@@ -424,6 +424,15 @@ UI
 
 `stop` 不是普通 queue item，不能排队等待。实现上可以存在短暂 `stopRequested` 标记或 UI “stopping” 展示，但它不是独立产品 phase；最终只有 completion-blocking active work 清空后的 `completed(interrupted)`、明确失败后的 `error`，或后续重新开始的新 active turn。
 
+### Compact 中断后的重试入口
+
+compact 被 stop 终止后（marker `status=cancelled`，投影文案「上下文压缩已中断」），UI 在该 marker 下方提供「重试」入口，让用户不必再手动输入 `/compact`：
+
+- **产品规则**：重试只是重新派发一次 `/compact`（model-only 维护命令，`inputVisibility: "model-only"`，不渲染 user bubble、对模型透明）。中断的压缩没有提交（摘要是原子提交），上下文保持原样，重试即重新压缩；不续跑、不恢复半程摘要。
+- **状态所有者**：按钮可见性只读 compact marker 的 `status`（来自 product projection 的 `mapCompactMarkerStatus`，`interrupted → cancelled`）；派发复用 composer 的 `/compact` 命令路径（`parseV4VisibleSlashCommand` + 当前 Submission 的 modelSelection），不新增第二份压缩状态或 owner。
+- **接口**：`ConversationRowRenderContext.onRetryCompact`，由 SessionPane 注入（`runtimeReady && sessionId && !readOnly` 时）；分享只读页与未注入宿主不传，不渲染按钮。`failed` 终态暂不挂重试（与「中断」语义区分，后续需要再单独评估）。
+- **验收**：中断后 marker 显示「上下文压缩已中断」+ 其下方「重试」按钮；点击后重新出现 compact `running → success` marker；全程不产生用户消息。i18n 复用既有 `chat.contextCompaction.retry`（全 locale 已有）。
+
 ### Queue
 
 | 维度 | 值 | 含义 |
@@ -807,6 +816,7 @@ fork 目标只定义在 assistant message/turn 上。edit 目标只定义在 use
 | `backgroundOnlyCompletedCanForkOrCompact` | `completed + backgroundWork!=empty + forkAssistant/clickCompact` | `allow` | background work 不阻塞 completed-only 操作；fork/compact 仍只作用于稳定 transcript |
 | `heldQueueInputRequiresChoice` | `completed + queue>0 + autoDrain=false + sendText/sendGoalCommand` | `choice` | 客户端呈现选择：`clearQueueAndSend`（清空 queue 后发送）或 `keepQueueAndSend`（保留 queue 立即发送）；command 重放携带所选 disposition |
 | `manualCompact` | `completed + clickCompact/sendCompactCommand` | `allow` | 进入 `running + activeWork.kind=compact`，插入 compact timeline |
+| `compactInterruptedRetryEntry` | `compact marker cancelled（interrupted）+ clickRetryCompact` | `allow` | 重新派发 `/compact`（复用 composer 压缩入口的 dispatch 路径，model-only 对模型透明）；不产生 user row；分享只读页不注入 |
 | `forkAssistantOnly` | `stable assistant target + forkAssistant` | `allow/reject` | assistant 允许 fork；user/tool/timeline 禁止 |
 | `editUserOnly` | `editUserQuery` | `allow/reject` | latest real-user input（text/goal）允许 edit；非最后一条 real-user input、assistant/tool/timeline 禁止 |
 | `forkDoesNotCopyQueue` | `forkAssistant` | `allow` | child 继承稳定历史和 fork 点配置，不复制父 queue |

@@ -331,7 +331,7 @@ export const TID_CHAT_STOP_BUTTON = "chat-stop-button";
 export const TID_CHAT_LOADING = "chat-loading";
 /** 聊天上下文压缩 timeline 横条（动态后缀为 inputId 或 operationId） */
 export const TID_CHAT_COMPACT_MARKER = "chat-compact-marker";
-/** 聊天上下文压缩失败/中断后的重试按钮（动态后缀为 inputId 或 operationId） */
+/** 聊天上下文压缩中断（marker cancelled）后的重试按钮（动态后缀为 rowId） */
 export const TID_CHAT_COMPACT_RETRY_BUTTON = "chat-compact-retry-button";
 /** 聊天 goal verification timeline 横条（动态后缀为 targetId:goalIteration 或 verificationId） */
 export const TID_CHAT_GOAL_VERIFICATION_MARKER = "chat-goal-verification-marker";

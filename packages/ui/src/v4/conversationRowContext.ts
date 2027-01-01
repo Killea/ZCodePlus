@@ -73,6 +73,13 @@ export interface ConversationRowRenderContext {
    * 需保持引用稳定（rowContext 的 memo 依赖）。
    */
   onNavigateToRow?: (sessionId: string, rowId: number) => void;
+  /**
+   * compact 中断（marker status=cancelled）后的重试入口：重新派发 `/compact`（model-only，
+   * 对模型透明）。SessionPane 注入；分享只读页/未注入宿主不传，不渲染按钮。
+   * 需保持引用稳定（rowContext 的 memo 依赖）。docs/conversation-product-protocol.md
+   * 「Compact 中断后的重试入口」。
+   */
+  onRetryCompact?: () => void;
   /** Assistant Preview Cards：Website 卡片预览入口，由 app shell 注入 side pane 行为。 */
   onOpenBrowserUrl?: (url: string) => void;
   onOpenAutomationsMain?: OpenAutomationsMain;

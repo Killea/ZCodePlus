@@ -830,6 +830,7 @@ E10 / BG04 轮内通知回归：真实 background completion 在 active tool loo
 | F07 | `compacting(origin=manual)`             | stop               | compactCanBeStopped          | compact timeline 标记 interrupted；session 进入 `completed(interrupted)`；queue 保留且不自动消费                                                                                                                                         | accepted |
 | F08 | `compacting(origin=manual)`             | compact success    | manualCompactComplete        | timeline 更新 success；session 进入 `completed(success)`；compacting 期间新增的 future queue 按自动消费继续执行；compact 前已有的 held queue 仍保持原状态                                                                                | accepted |
 | F09 | `compacting(origin=manual)`             | compact failed     | manualCompactNoRetry         | 手动 compact 不自动重试；timeline 更新 failed 并提供 retry 入口；session 保持 completed（回到 compact 前原状态，不 error 不 interrupted）；queue 原样保留不自动消费、autoDrain 不变；全部操作恢复（文本/`/goal`/fork/edit/再次 compact） | accepted |
+| F10 | compact marker cancelled（interrupted），queue 任意 | 用户点击 marker 下方「重试」 | compactInterruptedRetryEntry | 重新派发 `/compact`（model-only 维护命令，对模型透明，不产生 user row）；新 marker running → success；分享只读页不注入；`failed` 终态暂不挂（与 F09 的 retry 入口分开评估） | accepted |
 
 OpenAI Responses compact streaming 失败后，non-stream fallback 响应缺少 message `id` 与
 output_text `annotations` 属于 F08 的 provider/transport 兼容输入，不新增会话产品状态。F08 的

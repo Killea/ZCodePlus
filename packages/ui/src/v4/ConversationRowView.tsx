@@ -1823,6 +1823,7 @@ const TimelineMarkerRowView = memo(function TimelineMarkerRowView({
       isOfficeMode={isOfficeMode}
       modelSelectionView={context.modelSelectionView ?? null}
       onNavigateToRow={context.onNavigateToRow}
+      onRetryCompact={context.onRetryCompact}
     />
   );
 });
