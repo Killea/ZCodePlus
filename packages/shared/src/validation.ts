@@ -1039,39 +1039,6 @@ export const hostUpdateDataBaseDirMessageSchema = z
   })
   .strict();
 
-/** 远程链接对话 dispatch：main → Host，回复端口应答 RemoteChatDispatchResult。 */
-export const hostRemoteChatDispatchMessageSchema = z.discriminatedUnion("action", [
-  z
-    .object({
-      type: z.literal("remote-chat-dispatch"),
-      requestId: z.uuid(),
-      action: z.literal("command"),
-      sessionId: nonEmptyStringSchema,
-      command: z.string().min(1),
-      commandId: nonEmptyStringSchema,
-      payload: z.record(z.string(), z.unknown()).optional(),
-      token: z.string().optional(),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("remote-chat-dispatch"),
-      requestId: z.uuid(),
-      action: z.literal("context"),
-      sessionId: nonEmptyStringSchema,
-      limit: z.number().int().min(1).max(200),
-      token: z.string().optional(),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("remote-chat-dispatch"),
-      requestId: z.uuid(),
-      action: z.literal("list"),
-    })
-    .strict(),
-]);
-
 export const hostDataBaseDirUpdateResultResponseSchema = z
   .object({
     type: z.literal("data-base-dir-update-result"),
@@ -1304,7 +1271,6 @@ export const hostIncomingMessageSchema = z.discriminatedUnion("type", [
   hostCredentialCipherResultMessageSchema,
   hostCredentialKeyShareResultMessageSchema,
   hostUpdateDataBaseDirMessageSchema,
-  hostRemoteChatDispatchMessageSchema,
   hostPluginSandboxRegisterResultMessageSchema,
   hostCuaPipFocusChangedMessageSchema,
   hostApplicationLocaleChangedMessageSchema,

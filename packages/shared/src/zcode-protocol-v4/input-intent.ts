@@ -34,11 +34,8 @@ const extensionInputSourceSchema = z
     pluginId: z.string().min(1),
   })
   .strict();
-/** 远程链接对话：Desktop main HTTP 层转发的 sendText；只用于气泡「远程」标识与 steer 限定。 */
-const remoteApiInputSourceSchema = z.object({ kind: z.literal("remote-api") }).strict();
 export const conversationInputSourceSchema = z.discriminatedUnion("kind", [
   pluginUiInputSourceSchema,
-  remoteApiInputSourceSchema,
   z
     .object({
       kind: z.literal("session"),

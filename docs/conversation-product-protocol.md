@@ -535,28 +535,6 @@ auto compact 是系统插入的前置维护步骤，不占用户 queue。它围�
   - **CP06 recovery and isolation**：同 runtime 重连恢复入口可用；重启后 paused 投影保留、点恢复 → compact running→success 且原输入继续（无新增 user 消息、marker 已清）；abort 收尾/恢复后重启不再显示 paused；其它会话、子代理与工作流 child 不能消费父开关。
   - 触发判定用 `max(0, contextWindow − outputReserve − bufferTokens)`（bufferTokens 默认 13,000）；E2E 复用现有 auto-compact fixture（显式小窗口使阈值钳到 0，以足量可总结历史为触发条件），断言以触发 user input 被接纳后的 transcript 为基线，配合上游请求计数与有序事件。
 
-### 远程链接对话（Remote Chat API）
-
-会话级开关，让外部 agent（如手机上的 Hermes）经本机 HTTP 接口向该会话「聊天」：读取最近几条上下文、发送消息，忙时入队并可 steer 强行推送。开关渲染在 composer 工具栏的上下文用量面板（`ChatContextUsage`）内，紧跟「下次压缩上下文时暂停任务」开关下方；面板隐藏时开关随面板隐藏，API 状态不依赖面板。
-
-- **范围与所有者**：仅 Desktop 本地会话（window-scoped Local Host）；`packages/server` 托管的远程工作区会话不在本节范围（Phase 2 可复用同一协议）。enabled 是会话级内存态，挂 CLI runtime（与 `compactPauseArmed` 同层同所有者），默认关闭，runtime 重启（含 idle eviction）后复位；UI 只读投影，不另存第二份。只读子会话（subagent/workflow child）拒绝直接开启命令，与父开关无继承关系。
-- **接口**：一条会话命令 `setRemoteChat { enabled }`（经 `dispatchCommand` 派发，handler 落到 runtime）；状态经 `RemoteChatChanged` 事件/快照事实 `remoteChat: { enabled, token? }` 下发（delta 整键替换）。enabled/token 变化时事件去重，HTTP 层不读第二份 enabled/token——鉴权与启用校验都经 host 转发后的 `pingRemoteChat` 结果裁决，runtime 是唯一权威。
-- **HTTP 层**：Desktop main 内的轻量 HTTP 服务（plain `node:http`），监听 `0.0.0.0`（端口默认 3031，`ZCODE_REMOTE_CHAT_PORT` 可覆盖），只做会话→Host 解析与转发，不承载任务/队列/快照等业务状态。会话→Host 经 main 广播给全部 window-scoped Local Host，首个回复者胜出；无 Host 或全部超时返回 404。main→Host 经新增 `HostMessageTypes.RemoteChatDispatch` 消息 + 回复端口，Host 内直调 `zcodeAgentService`（`sendConversationCommandV4` / `readSessionMessages`），与 renderer 共用同一条命令 admission。dispatch 入口与命令前后记日志，超时记 warn，避免无回复时无从定位。
-- **每会话 token**：「共享」指同一会话的多个远程客户端共用一把 token，不跨会话。token 与 enabled 同为 runtime 内存态（与 `compactPauseArmed` 同层同所有者）：开启时生成（crypto 随机 32 字节十六进制）、关闭即作废、runtime 重启（含 idle eviction）后随 enabled 一同复位，不落盘、不持久化。快照 `remoteChat.token` 只在 enabled 时携带，UI 直接读投影展示（可复制），不另设 IPC 取 token。HTTP 层只转发 `Authorization: Bearer <token>` 里的 presented token，校验下沉到 Host 的 `pingRemoteChat { token }`：未启用返回 403（`remoteChatDisabled`），token 不匹配返回 401（`remoteChatTokenMismatch`）；context 与 messages/steer 命令在 Host 侧均先过 ping 闸再执行。未携带 token 的 ping 只做 enabled 探测（发现端点用）。
-- **发现端点**：`GET /api/remote-chat/sessions`（无 token）：经 Host `listSessions` 枚举本 workspace 会话并逐个 enabled 探测，只返回已启用会话的 `{ sessionId, title, workspacePath }` 元数据，不含 token；未启用会话不出现。数据访问仍需该会话自己的 token。
-- **读取上下文**：`GET /api/remote-chat/:sessionId/context?limit=N`（默认 20，上限 200）：未启用返回 403、token 不匹配返回 401；走 `readSessionMessages`（direction backward）取尾窗，按 `{ id, role, text, time }` 极简投影返回，不含系统段、工具细节与附件。只读，不改状态。
-- **发送消息**：`POST /api/remote-chat/:sessionId/messages { text, clientRequestId, delivery? }`：先过 Host ping 闸（未启用 403、token 不匹配 401），再转发 `sendText`，附加 `source: { kind: "remote-api" }`（user-visible 气泡，UI 可加「远程」标识，模型与用户看到一致）。`delivery` 缺省时由 admission 裁决（空闲 `startNow`、忙 `enqueue`）；显式 `guide` 时忙入当前 turn（steer）。`clientRequestId` 映射为 commandId（`remote-chat:<clientRequestId>`），复用 CommandInbox 幂等——重复 POST 不重复入队。`compactPaused` 时返回 409（不打扰 park 等待，与 stop/抢占命令边界守卫一致）。响应回 `{ accepted, status, commandId }`。
-- **steer 强行推送**：`POST /api/remote-chat/:sessionId/queue/:queueItemId/steer`：新增命令 `steerQueuedItem { queueItemId }`——reserve 队列项后按原意图以 `requestedDelivery: "guide"` 重走 `startPromptTurn`（不 abort 当前 turn、不抢占前台执行），admission 成功后才 remove 队列项，失败回滚保留。仅限 `source.kind === "remote-api"` 的队列项；非远程项返回 422。steer 失败（当前 turn 不可 steer）时队列项原位保留，可重试。
-- **安全边界**：`0.0.0.0` 监听 + 每会话 token 是唯一防线；不做 TLS/加密（局域网/隧道场景自理）；请求体上限 64 KiB；单会话不开放多 token。外部 agent 只能看到发现端点列出的已启用会话，数据访问还需该会话自己的 token；未启用的会话对 API 不可见（context 与 messages 均 403）。
-- **验收**：E2E/集成最少覆盖：
-  - **RC01 默认关闭**：未启用时 GET/POST 均 403；开关开启后投影 `remoteChat.enabled=true` 且携带该会话 token。
-  - **RC02 读取**：启用后 GET 返回最近 N 条且不含系统段；limit 超限钳到 200；错误/他会话 token 返回 401。
-  - **RC03 空闲发送**：POST 空闲会话 → 新 turn 启动、气泡带远程标识。
-  - **RC04 忙时入队与 steer**：忙时 POST → 入队不抢占；steer 该队列项 → 当前 turn 被引导、队列项移除；非远程项 steer 返回 422。
-  - **RC05 幂等**：同一 `clientRequestId` 重复 POST 只产生一条 user 消息。
-  - **RC06 park 与关闭**：park 期间 POST 返回 409；关闭开关后 token 作废（该会话 401/403）；runtime 重启 enabled 与 token 复位。
-  - **RC07 发现**：`GET /api/remote-chat/sessions` 只列已启用会话元数据，不含 token；未启用会话不出现。
-
 ### Goal
 
 | 值 | 含义 |

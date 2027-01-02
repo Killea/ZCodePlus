@@ -233,10 +233,6 @@ export interface AgentRuntimeInternal
     inputText: string;
     messageId: MessageId;
   };
-  /** 「远程链接对话」开关；会话内存态，默认关闭，重启复位。 */
-  remoteChatEnabled: boolean;
-  /** 「远程链接对话」每会话 token：与 enabled 同生命周期，开启生成、关闭作废。 */
-  remoteChatToken?: string;
   runtimeCommandQueue: RuntimeCommandQueue;
   runtimeCommandDrainActive: boolean;
   activeForegroundExecution?: ActiveForegroundExecutionState;

@@ -61,7 +61,6 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "test:agent-crash-diagnostic": "tsx --test test/agent-crash-diagnostic.node.test.ts",
-    "test:remote-chat-http": "tsx --test test/remote-chat-http.node.test.ts",
     "test:e2e:retention": "tsx --test test/e2e/conversation-session/runtime/manual-review/pending/conversation-session-snapshot-retention.test.ts"
   },
   "dependencies": {

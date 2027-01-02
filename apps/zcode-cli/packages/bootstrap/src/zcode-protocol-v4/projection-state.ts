@@ -79,8 +79,6 @@ export function createInitialConversationSnapshot(
     queue: { items: [], autoDrain: true },
     // 「下次压缩上下文时暂停任务」初始事实；投影在 CompactPauseChanged 时始终携带更新。
     compactPause: { armed: false, paused: false, parkId: 0 },
-    // 「远程链接对话」初始事实；投影在 RemoteChatChanged 时始终携带更新。
-    remoteChat: { enabled: false },
     pendingInteractions: [],
     pendingCommands: [],
     backgroundWorks: [],

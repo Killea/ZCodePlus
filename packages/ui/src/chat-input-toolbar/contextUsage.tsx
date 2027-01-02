@@ -15,8 +15,6 @@ import {
 } from "@zcode/shared";
 import {
   TID_CHAT_CONTEXT_USAGE_COMPACT_PAUSE,
-  TID_CHAT_CONTEXT_USAGE_REMOTE_CHAT,
-  TID_CHAT_CONTEXT_USAGE_REMOTE_CHAT_TOKEN,
   TID_CHAT_CONTEXT_USAGE_TRIGGER,
 } from "@zcode/shared/test-ids";
 import {
@@ -276,9 +274,6 @@ export function ChatContextUsage({
   locale,
   compactPauseArmed,
   onSetCompactPause,
-  remoteChatEnabled,
-  onSetRemoteChat,
-  remoteChatToken,
 }: {
   codingPlanUsageRemaining?: ChatCodingPlanUsageRemainingConfig;
   startPlanBalance?: ChatStartPlanBalanceConfig;
@@ -297,12 +292,6 @@ export function ChatContextUsage({
   compactPauseArmed?: boolean;
   /** v4 setCompactPause 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
   onSetCompactPause?: (enabled: boolean) => void;
-  /** 「远程链接对话」投影事实（snapshot.remoteChat.enabled）；UI 不另存第二份。 */
-  remoteChatEnabled?: boolean;
-  /** v4 setRemoteChat 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
-  onSetRemoteChat?: (enabled: boolean) => void;
-  /** 远程链接对话的每会话 token（仅 enabled 时携带，展示可复制；只解锁本会话）。 */
-  remoteChatToken?: string;
 }) {
   const isWorkspaceVisible = useOptionalTabStore((state) =>
     !state.tabs.some((tab) => tab.id === state.activeTabId && isSettingsTab(tab)),
@@ -1149,53 +1138,6 @@ export function ChatContextUsage({
                 checked={compactPauseArmed === true}
                 onCheckedChange={(checked) => onSetCompactPause(checked)}
               />
-            </div>
-          ) : null}
-          {onSetRemoteChat ? (
-            // 「远程链接对话」开关：紧跟 compact-pause 下方，只读投影 remoteChat.enabled，
-            // 派发 v4 setRemoteChat；开启后展示每会话 token（可复制，只解锁本会话）。
-            <div className="space-y-2 border-t border-border pt-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
-                  <span className="block break-words text-ui-sm text-foreground-subtle">
-                    {intl.formatMessage({ id: "chat.contextUsage.remoteChat" })}
-                  </span>
-                  <span className="block break-words text-ui-caption text-foreground-subtle">
-                    {intl.formatMessage({ id: "chat.contextUsage.remoteChat.hint" })}
-                  </span>
-                </div>
-                <Switch
-                  size="sm"
-                  data-testid={TID_CHAT_CONTEXT_USAGE_REMOTE_CHAT}
-                  aria-label={intl.formatMessage({ id: "chat.contextUsage.remoteChat" })}
-                  checked={remoteChatEnabled === true}
-                  onCheckedChange={(checked) => onSetRemoteChat(checked)}
-                />
-              </div>
-              {remoteChatEnabled === true && remoteChatToken ? (
-                <div className="space-y-1">
-                  <span className="block break-words text-ui-caption text-foreground-subtle">
-                    {intl.formatMessage({ id: "chat.contextUsage.remoteChat.tokenHint" })}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <code
-                      data-testid={TID_CHAT_CONTEXT_USAGE_REMOTE_CHAT_TOKEN}
-                      className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-ui-caption"
-                    >
-                      {remoteChatToken}
-                    </code>
-                    <button
-                      type="button"
-                      className="shrink-0 text-ui-caption text-foreground-subtle hover:text-foreground"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(remoteChatToken).catch(() => undefined);
-                      }}
-                    >
-                      {intl.formatMessage({ id: "chat.contextUsage.remoteChat.copy" })}
-                    </button>
-                  </div>
-                </div>
-              ) : null}
             </div>
           ) : null}
         </ContextContentBody>

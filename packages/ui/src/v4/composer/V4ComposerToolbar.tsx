@@ -449,12 +449,6 @@ export interface V4ComposerToolbarProps {
   compactPauseArmed?: boolean;
   /** v4 setCompactPause 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
   onSetCompactPause?: (enabled: boolean) => void;
-  /** 「远程链接对话」投影事实（snapshot.remoteChat.enabled）；UI 不另存第二份。 */
-  remoteChatEnabled?: boolean;
-  /** v4 setRemoteChat 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
-  onSetRemoteChat?: (enabled: boolean) => void;
-  /** 远程链接对话的机器级共享 token（开启后由 SessionPane 读取展示）。 */
-  remoteChatToken?: string;
   /** 模型按钮上的一次性引导气泡；设置页覆盖工作区时不显示。 */
   modelGuide?: ModelConfigSelectGuide | null;
 }
@@ -490,9 +484,6 @@ function V4ComposerModelControlsImpl({
   onSendCompressionCommand,
   compactPauseArmed,
   onSetCompactPause,
-  remoteChatEnabled,
-  onSetRemoteChat,
-  remoteChatToken,
   onRecoverCustomModelSelection,
   modelGuide = null,
 }: V4ComposerToolbarProps) {
@@ -1336,9 +1327,6 @@ function V4ComposerModelControlsImpl({
           compressionDisabled={disabled || recoveryPending}
           compactPauseArmed={compactPauseArmed}
           onSetCompactPause={onSetCompactPause}
-          remoteChatEnabled={remoteChatEnabled}
-          onSetRemoteChat={onSetRemoteChat}
-          remoteChatToken={remoteChatToken}
           />
         </>
       ) : null}

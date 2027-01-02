@@ -1878,8 +1878,6 @@ console.error = (...args: unknown[]) => {
 let databaseStartup: ReturnType<typeof createHostDatabaseStartup> | undefined;
 const pendingStartupAttachments = new Map<string, () => void>();
 let activeServices: ServiceCollection | null = null;
-/** InitLocal 绑定的本地 workspace 目标；远程链接对话 dispatch 以它为服务调用目标。 */
-let localWorkspaceTarget: { workspacePath: string; workspaceIdentity?: string } | null = null;
 // 只供 Main 的私有 parentPort 调用，不注册到 renderer/远控可访问的服务集合。
 let desktopDataBaseDirMigration:
   | ReturnType<typeof createSettingServiceWithMigrations>["migrateDesktopDataBaseDir"]
@@ -3422,127 +3420,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
     return;
   }
   const port = e.ports[0];
-  if (msg.type === HostMessageTypes.RemoteChatDispatch) {
-    // 远程链接对话：main HTTP 转发。只服务本 Host 绑定的本地 workspace；不属本 Host
-    // 的会话不回复（main 广播给全部 Host，首个回复者胜出，超时则 404）。
-    const replyPort = port;
-    // 与 UpdateDataBaseDir host 侧一致：转移来的 MessagePortMain 先 start 再 postMessage，
-    // 避免未激活端口的发出消息被缓冲（main 侧 port1 同理需 start 才能收到回复）。
-    replyPort?.start();
-    const reply = (result: Record<string, unknown>) => {
-      try {
-        replyPort?.postMessage(result);
-      } catch {
-        // 回复端口已关闭（main 已超时）时静默丢弃。
-      } finally {
-        try {
-          replyPort?.close();
-        } catch {
-          // best effort
-        }
-      }
-    };
-    const zcodeAgentService = activeServices?.getOptional(IZCodeAgentService);
-    if (!zcodeAgentService || !localWorkspaceTarget) {
-      logger.warn("[remote-chat] dispatch without agent service / local target", {
-        action: msg.action,
-        sessionId: "sessionId" in msg ? msg.sessionId : undefined,
-      });
-      reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: "host_not_ready" });
-      return;
-    }
-    // ping 闸：启用+token 裁决在 runtime（唯一权威）；失败回 error=reasonCode，HTTP 层映射状态码。
-    const workspaceTarget = localWorkspaceTarget;
-    const pingRemoteChat = async (sessionId: string, token?: string) => {
-      const ping = await zcodeAgentService.sendConversationCommandV4({
-        ...workspaceTarget,
-        envelope: {
-          commandId: `remote-chat-ping:${msg.requestId}:${sessionId}`,
-          clientId: "remote-chat",
-          sessionId,
-          type: "pingRemoteChat",
-          payload: token ? { token } : {},
-          issuedAt: Date.now(),
-        },
-      });
-      return ping.status === "accepted" ? undefined : (ping.reasonCode ?? "remoteChatDisabled");
-    };
-    try {
-      if (msg.action === "list") {
-        // 发现端点：枚举本 workspace 会话并逐个 enabled 探测（无 token），只回元数据。
-        const sessions = await zcodeAgentService.listSessions({
-          ...localWorkspaceTarget,
-          limit: 50,
-        });
-        const enabled: { sessionId: string; title: string; workspacePath: string }[] = [];
-        for (const session of sessions) {
-          try {
-            if ((await pingRemoteChat(session.sessionId)) === undefined) {
-              enabled.push({
-                sessionId: session.sessionId,
-                title: session.title,
-                workspacePath: session.workspace?.workspacePath ?? localWorkspaceTarget.workspacePath,
-              });
-            }
-          } catch {
-            // 未加载/已驱逐的会话 ping 抛错即视为未启用。
-          }
-        }
-        reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: true, sessions: enabled });
-        return;
-      }
-      logger.info("[remote-chat] dispatch", {
-        action: msg.action,
-        sessionId: msg.sessionId,
-        command: msg.action === "command" ? msg.command : undefined,
-      });
-      if (msg.action === "command") {
-        const gateError = await pingRemoteChat(msg.sessionId, msg.token);
-        if (gateError !== undefined) {
-          reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: gateError });
-          return;
-        }
-        const ack = await zcodeAgentService.sendConversationCommandV4({
-          ...localWorkspaceTarget,
-          envelope: {
-            commandId: msg.commandId,
-            clientId: "remote-chat",
-            sessionId: msg.sessionId,
-            type: msg.command as never,
-            payload: msg.payload ?? {},
-            issuedAt: Date.now(),
-          },
-        });
-        reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: true, ack });
-      } else {
-        const gateError = await pingRemoteChat(msg.sessionId, msg.token);
-        if (gateError !== undefined) {
-          reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: gateError });
-          return;
-        }
-        const messages = await zcodeAgentService.readSessionMessages({
-          ...localWorkspaceTarget,
-          sessionId: msg.sessionId,
-          limit: msg.limit,
-          direction: "backward",
-        });
-        reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: true, messages });
-      }
-    } catch (error) {
-      logger.warn("[remote-chat] dispatch failed", {
-        action: msg.action,
-        sessionId: "sessionId" in msg ? msg.sessionId : undefined,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      reply({
-        type: HostResponseTypes.RemoteChatDispatchResult,
-        requestId: msg.requestId,
-        ok: false,
-        error: error instanceof Error ? error.message : "dispatch_failed",
-      });
-    }
-    return;
-  }
   if (msg.type === HostMessageTypes.DatabaseStartupControl) {
     if (msg.control.action === "snapshot") databaseStartup?.coordinator.publish();
     else if (msg.control.action === "retry")
@@ -4307,12 +4184,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
   if (msg.type === HostMessageTypes.InitLocal) {
     browserBackendIdentity = msg.browserBackendIdentity;
     browserExtensionBackends = msg.browserExtensionBackends ?? [];
-    if (msg.workspacePath) {
-      localWorkspaceTarget = {
-        workspacePath: msg.workspacePath,
-        ...(msg.workspaceIdentity ? { workspaceIdentity: msg.workspaceIdentity } : {}),
-      };
-    }
     if (!port) {
       logger.error("init-local message missing MessagePort");
       return;

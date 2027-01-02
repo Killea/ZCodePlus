@@ -544,12 +544,6 @@ export interface ConversationComposerProps {
   compactPauseArmed?: boolean;
   /** v4 setCompactPause 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
   onSetCompactPause?: (enabled: boolean) => void;
-  /** 「远程链接对话」投影事实（snapshot.remoteChat.enabled）；UI 不另存第二份。 */
-  remoteChatEnabled?: boolean;
-  /** v4 setRemoteChat 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
-  onSetRemoteChat?: (enabled: boolean) => void;
-  /** 远程链接对话的机器级共享 token（开启后由 SessionPane 读取展示）。 */
-  remoteChatToken?: string;
   /** 模型按钮上的一次性引导气泡（如服务端规则切换了草稿模型）。 */
   modelGuide?: ModelConfigSelectGuide | null;
   /** v4 会话级错误（snapshot.control.lastError），展示在输入框上方。 */
@@ -677,9 +671,6 @@ function ConversationComposerImpl({
   onSendCompressionCommand,
   compactPauseArmed,
   onSetCompactPause,
-  remoteChatEnabled,
-  onSetRemoteChat,
-  remoteChatToken,
   modelGuide = null,
   error,
   onDismissError,
@@ -3129,9 +3120,6 @@ function ConversationComposerImpl({
               onSendCompressionCommand={onSendCompressionCommand}
               compactPauseArmed={compactPauseArmed}
               onSetCompactPause={onSetCompactPause}
-              remoteChatEnabled={remoteChatEnabled}
-              onSetRemoteChat={onSetRemoteChat}
-              remoteChatToken={remoteChatToken}
               modelGuide={modelGuide}
             />
           </span>
@@ -3221,9 +3209,6 @@ function ConversationComposerImpl({
       onRecoverCustomModelSelection,
       onSendCompressionCommand,
       onSetCompactPause,
-      remoteChatEnabled,
-      onSetRemoteChat,
-      remoteChatToken,
       onSwitchMode,
       modelGuide,
       pending,

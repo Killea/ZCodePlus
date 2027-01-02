@@ -298,8 +298,6 @@ export class AgentRuntime {
     inputText: string;
     messageId: MessageId;
   };
-  // 「远程链接对话」开关；会话内存态，默认关闭，重启复位。与 compactPauseArmed 同层同所有者。
-  private remoteChatEnabled = false;
   private runtimeCommandQueue: RuntimeCommandQueue;
   private runtimeCommandDrainActive = false;
   private activeForegroundExecution?: ActiveForegroundExecutionState;
@@ -808,12 +806,6 @@ export interface AgentRuntime {
     messages: readonly import("@zcode/contracts").MessageWithParts[],
     traceContext: TraceContext,
   ): Promise<void>;
-  /** v4 setRemoteChat：「远程链接对话」开关（会话级，内存态，默认关闭）。 */
-  setRemoteChat(options: { enabled: boolean; traceContext: TraceContext }): Promise<void>;
-  /** 命令边界守卫的权威事实：远程 HTTP API 是否可达本会话。 */
-  isRemoteChatEnabled(): boolean;
-  /** pingRemoteChat 的 token 裁决：缺席只做 enabled 探测，携带须匹配本会话 token。 */
-  isRemoteChatTokenValid(token: string | undefined): boolean;
   /** v4 switchModelConfig：模型选型变化后补发 ModelSelected（config/marker 投影）。 */
   emitModelSelected(options: {
     modelSelection: ModelSelection;

@@ -5645,24 +5645,6 @@ export function SessionPane({
     [dispatchCommand, sessionId],
   );
 
-  // 「远程链接对话」开关：派发 v4 setRemoteChat；开关态只读投影 remoteChat.enabled，
-  // UI 不另存第二份（docs/conversation-product-protocol.md）。
-  const handleSetRemoteChat = useCallback(
-    (enabled: boolean) => {
-      if (!sessionId) return;
-      void dispatchCommand("setRemoteChat", { enabled }, sessionId).then((ack) => {
-        if (ack.status !== "accepted" && ack.status !== "noop") {
-          logger.warn(`[v4-pane] setRemoteChat 被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`);
-        }
-      });
-    },
-    [dispatchCommand, sessionId],
-  );
-
-  // 远程链接对话 token 直接读快照投影（每会话一把，仅 enabled 时携带），不另设 IPC。
-  const remoteChatToken =
-    snapshot?.remoteChat?.enabled === true ? snapshot.remoteChat.token : undefined;
-
   // park 恢复：回声投影 compactPause.parkId（stale-resume 防护）；旁路命令不进 runtime 队列，
   // 恢复后走现有 autoCompactIfNeeded → compactActiveConversation → turn loop 延续路径。
   const handleResumeCompactPause = useCallback(() => {
@@ -6767,9 +6749,6 @@ export function SessionPane({
       onSendCompressionCommand={handleSendCompressionCommand}
       compactPauseArmed={snapshot?.compactPause?.armed === true}
       onSetCompactPause={handleSetCompactPause}
-      remoteChatEnabled={snapshot?.remoteChat?.enabled === true}
-      onSetRemoteChat={handleSetRemoteChat}
-      remoteChatToken={remoteChatToken}
       modelGuide={modelGuide}
       error={composerError}
       onDismissError={handleDismissComposerError}

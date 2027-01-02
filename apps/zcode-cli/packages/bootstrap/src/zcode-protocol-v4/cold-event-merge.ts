@@ -812,9 +812,7 @@ export function mergeColdConversationEvents(input: MergeInput): ColdEventMergeRe
       event.type === SessionEventType.FollowupModeChanged ||
       // compact-pause 的 armed 是 runtime 内存态，冷恢复不重建；paused 的持久权威是
       // session_entry runtime/compact_pause（resume 时重建），事件重放不重复派生，避免双写分歧。
-      // 远程链接对话开关同理：内存态，冷恢复不重建 enabled。
-      event.type === SessionEventType.CompactPauseChanged ||
-      event.type === SessionEventType.RemoteChatChanged
+      event.type === SessionEventType.CompactPauseChanged
     ) {
       recordDiagnostic(diagnostics, "cold_merge.settled_queue_event_suppressed", event);
       return;

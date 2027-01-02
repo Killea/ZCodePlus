@@ -21,7 +21,6 @@ import {
   pendingInteractionSchema,
   planStateSchema,
   queueStateSchema,
-  remoteChatStateSchema,
   runtimeInitializationSchema,
   sessionActionAvailabilitySchema,
   sessionConfigStateSchema,
@@ -56,8 +55,6 @@ export const statePatchSchema = z.object({
   queue: queueStateSchema.optional(),
   // 「下次压缩上下文时暂停任务」开关/park 事实；键级整体替换（键内不深合并）。
   compactPause: compactPauseStateSchema.optional(),
-  // 「远程链接对话」开关事实；键级整体替换（同上）。
-  remoteChat: remoteChatStateSchema.optional(),
   pendingInteractions: z.array(pendingInteractionSchema).optional(),
   pendingCommands: z.array(commandStateSummarySchema).optional(),
   backgroundWorks: z.array(backgroundWorkSummarySchema).optional(),

@@ -290,9 +290,6 @@ export const commandPayloadSchemas = {
       highspeedMeta: highspeedMessageMetaSchema.optional(),
     })
     .superRefine(requireModelSelectionForExecution),
-  // 远程链接对话：把 source.kind === "remote-api" 的排队项以 guide 引导进当前 turn
-  // （不 abort、不抢占前台执行）；admission 成功后才 remove 队列项，失败原位保留。
-  steerQueuedItem: z.object({ queueItemId: z.string() }),
   // 冻结编辑（docs/ui/composer-edit-mode.md）：lock 只对 queued 且无锁的项成功；
   // editQueueItem 携带 editorId 时必须持有锁，原地替换后同一命令释放锁。
   // attachments/modelSelection/mode/planEnabled 缺省 = 保留原值；attachments=[] 表示清空。
@@ -379,12 +376,6 @@ export const commandPayloadSchemas = {
   // park 的旁路恢复（不进 runtime 命令队列）：parkId 回声投影 compactPause.parkId；不匹配 =
   // stale，不释放后续 park（stale-resume 防护，docs/conversation-product-protocol.md）。
   resumeCompactPause: z.object({ parkId: z.number() }),
-  // 「远程链接对话」开关（会话级，内存态，默认关闭）：enabled=false 解除。远程 HTTP API
-  // 仅在 enabled 时接受 context/messages/steer；同 setCompactPause 幂等豁免 CAS。
-  setRemoteChat: z.object({ enabled: z.boolean() }),
-  // 无副作用启用探测：enabled 且（token 缺席或匹配）时 accepted；未启用 rejected(remoteChatDisabled)，
-  // token 不匹配 rejected(remoteChatTokenMismatch)。context/messages/steer 前校验，发现端点用无 token 探测。
-  pingRemoteChat: z.object({ token: z.string().optional() }),
   cancelBackgroundWork: z.object({ workId: z.string() }),
   // cancel & resume：恢复一个已取消 / 被进程死亡
   // 打断的 dwf run。workId ≡ runId（与 cancelBackgroundWork 同一个身份等式）；`name` 可选，
