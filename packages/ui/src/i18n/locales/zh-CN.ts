@@ -6505,7 +6505,7 @@ const zhCN: Record<string, string> = {
   "chat.contextUsage.compactPause.hint": "本轮会停在下一个自动压缩点等待恢复，恢复后继续压缩并推进。",
   "chat.contextUsage.remoteChat": "允许远程链接对话",
   "chat.contextUsage.remoteChat.hint": "开启后，外部 agent 可经本机 HTTP 接口读取上下文并向本会话发送消息。",
-  "chat.contextUsage.remoteChat.tokenHint": "共享 token（所有会话共用）：",
+  "chat.contextUsage.remoteChat.tokenHint": "本会话 token（仅解锁此会话，关闭即失效）：",
   "chat.contextUsage.remoteChat.copy": "复制",
   "remoteChat.fromRemote": "来自远程链接对话",
   "compactPause.waiting": "已在压缩前暂停任务",

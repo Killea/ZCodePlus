@@ -301,7 +301,7 @@ export function ChatContextUsage({
   remoteChatEnabled?: boolean;
   /** v4 setRemoteChat 派发入口（SessionPane 收口）；缺省时开关行不渲染。 */
   onSetRemoteChat?: (enabled: boolean) => void;
-  /** 远程链接对话的机器级共享 token（开启后展示，可复制）。 */
+  /** 远程链接对话的每会话 token（仅 enabled 时携带，展示可复制；只解锁本会话）。 */
   remoteChatToken?: string;
 }) {
   const isWorkspaceVisible = useOptionalTabStore((state) =>
@@ -1153,7 +1153,7 @@ export function ChatContextUsage({
           ) : null}
           {onSetRemoteChat ? (
             // 「远程链接对话」开关：紧跟 compact-pause 下方，只读投影 remoteChat.enabled，
-            // 派发 v4 setRemoteChat；开启后展示机器级共享 token（可复制）。
+            // 派发 v4 setRemoteChat；开启后展示每会话 token（可复制，只解锁本会话）。
             <div className="space-y-2 border-t border-border pt-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 space-y-0.5">
