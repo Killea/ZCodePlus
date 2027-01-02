@@ -185,6 +185,8 @@ export class ModelPropertiesConfig extends ConfigOverlay<ModelPropertiesConfig> 
   readonly supportsMidConversationSystem?: ModelPropertiesConfigInput["supportsMidConversationSystem"];
   readonly streamIdleTimeoutMs?: ModelPropertiesConfigInput["streamIdleTimeoutMs"];
   readonly maxVisionTokens?: ModelPropertiesConfigInput["maxVisionTokens"];
+  readonly promptSuffix?: ModelPropertiesConfigInput["promptSuffix"];
+  readonly promptInjectionMode?: ModelPropertiesConfigInput["promptInjectionMode"];
 
   constructor(input: ModelPropertiesConfigInput = {}) {
     super();
@@ -226,6 +228,8 @@ export class ModelPropertiesConfig extends ConfigOverlay<ModelPropertiesConfig> 
       ),
       streamIdleTimeoutMs: this.overlayValue(this.streamIdleTimeoutMs, next.streamIdleTimeoutMs),
       maxVisionTokens: this.overlayValue(this.maxVisionTokens, next.maxVisionTokens),
+      promptSuffix: this.overlayValue(this.promptSuffix, next.promptSuffix),
+      promptInjectionMode: this.overlayValue(this.promptInjectionMode, next.promptInjectionMode),
     });
   }
 
@@ -245,6 +249,8 @@ export class ModelPropertiesConfig extends ConfigOverlay<ModelPropertiesConfig> 
       supportsMidConversationSystem: this.supportsMidConversationSystem,
       streamIdleTimeoutMs: this.streamIdleTimeoutMs,
       maxVisionTokens: this.maxVisionTokens,
+      promptSuffix: this.promptSuffix,
+      promptInjectionMode: this.promptInjectionMode,
     });
   }
 }

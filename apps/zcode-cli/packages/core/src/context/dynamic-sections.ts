@@ -107,6 +107,15 @@ export function buildMemoryNotesSection(): ContextSection {
   return createDynamicSection("Memory Notes", "memory_notes", MEMORY_NOTES_PROMPT);
 }
 
+/** 模型级增强指令（promptSuffix 的 system 模式）：动态段末尾的唯一策略插槽，每请求一份，不进 history。 */
+export function buildModelInstructionsSection(promptSuffix: string): ContextSection {
+  return createDynamicSection(
+    "Model Instructions",
+    "model_instructions",
+    `# Model Instructions\n${promptSuffix}`,
+  );
+}
+
 /** 固定的 token 预算行，是 system 的最后一段；倒数由每次请求的提醒附件表达。开关关闭、或调用方按自管上下文的模型（createContextBuilderFromSnapshot 的 gate）传 false 时不产出。 */
 export function buildTotalTokensSection(enabled: boolean): ContextSection | null {
   if (!enabled) return null;

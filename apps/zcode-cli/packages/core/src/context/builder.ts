@@ -27,6 +27,7 @@ import {
   buildDynamicBehaviorSection,
   buildFinishingWorkSection,
   buildMemoryNotesSection,
+  buildModelInstructionsSection,
   buildSessionGuidanceSection,
   buildTotalTokensSection,
 } from "./dynamic-sections.js";
@@ -194,6 +195,18 @@ export class ContextBuilder {
       const gitSystemContextSection = buildGitSystemContextSection(this.config.envInfo);
       if (gitSystemContextSection) {
         sections.push(gitSystemContextSection);
+      }
+
+      // 模型级增强指令（promptSuffix 的 system 模式）：动态段末尾的唯一策略插槽，
+      // 每请求一份、不进 history；user-suffix 模式与 custom system prompt 走消息追加，
+      // workflow actor 不主动注入。内容随最终 system 字节进入 prompt snapshot。
+      const modelPromptSuffix = this.config.model?.properties.promptSuffix?.trim();
+      if (
+        !isWorkflowActor &&
+        modelPromptSuffix &&
+        this.config.model?.properties.promptInjectionMode !== "user-suffix"
+      ) {
+        sections.push(buildModelInstructionsSection(modelPromptSuffix));
       }
     } else {
       sections.push(...environmentSections);

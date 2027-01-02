@@ -126,6 +126,12 @@ export function serializeRegistryModelConfig(
       ...(config.properties.maxVisionTokens === undefined
         ? {}
         : { maxVisionTokens: config.properties.maxVisionTokens }),
+      ...(config.properties.promptSuffix === undefined
+        ? {}
+        : { promptSuffix: config.properties.promptSuffix }),
+      ...(config.properties.promptInjectionMode === undefined
+        ? {}
+        : { promptInjectionMode: config.properties.promptInjectionMode }),
     },
     optionSpecs: {
       reasoningLevel: config.optionSpecs.reasoningLevel,

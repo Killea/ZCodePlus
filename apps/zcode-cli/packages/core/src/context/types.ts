@@ -50,6 +50,7 @@ export type ContextSource =
   | "finishing_work" // 收尾：不在欠着工作时停下
   | "memory_notes" // 记忆保存与笔记的取舍规则
   | "total_tokens" // 固定的 token 预算行
+  | "model_instructions" // 模型级增强指令（properties.promptSuffix，system 模式）
   | "desktop_context"; // ZCode Desktop 渲染与交互协议
 
 export type ContextInjectionTarget = "system" | "meta_user";

@@ -22,11 +22,13 @@ import {
   FileIcon,
   InfoIcon,
   PencilIcon,
+  SparklesIcon,
   ThumbsDownIcon,
   ThumbsUpIcon,
   TrendingUpDownIcon,
   XIcon,
 } from "lucide-react";
+import { resolvePromptSuffix } from "./composer/PromptSuffixBadge.js";
 import { parseAutomationRunId } from "@zcode/shared";
 import {
   TID_V4_EDIT,
@@ -1139,6 +1141,19 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
   const pluginUiContexts = parsedPrompt.pluginUiContexts;
   // nudge 轮整条都是引擎文本：正文为空但气泡仍要画，里面只有那一枚披露。
   const hasBubble = hasVisibleText || epilogue !== undefined;
+  // 模型级增强指令：按提交时 modelSelection 派生。user-suffix 模式该条消息
+  // 实际带了尾巴（气泡下画全文块）；system 模式指令在 system[2]，气泡下画
+  // 一行"已注入"提示——让用户回看时知道哪次说了。
+  const promptSuffix = resolvePromptSuffix(
+    context.modelSelectionView,
+    row.modelSelection?.providerId,
+    row.modelSelection?.modelId,
+  );
+  const promptSuffixMode =
+    context.modelSelectionView?.providers
+      .find((provider) => provider.providerId === row.modelSelection?.providerId)
+      ?.models.find((candidate) => candidate.modelId === row.modelSelection?.modelId)
+      ?.config.properties.promptInjectionMode ?? "system";
   const hasContextReferences =
     codeCommentContexts.length > 0 ||
     webElementContexts.length > 0 ||
@@ -1286,6 +1301,27 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
           contextAttachmentCount={countComposerPromptContexts(parsedPrompt)}
         />
       ) : null}
+      {promptSuffix && promptSuffixMode === "user-suffix" ? (
+        <div className="mt-1 flex justify-end" data-testid="v4-user-input-prompt-suffix">
+          <div className="max-w-[36rem] rounded-md border border-dashed border-primary/25 bg-primary/5 px-2 py-1 text-left text-ui-xs leading-relaxed text-foreground-subtle">
+            <span className="inline-flex items-center gap-1 font-medium text-primary">
+              <SparklesIcon className="size-3.5" aria-hidden />
+              {intl.formatMessage({ id: "chat.toolbar.promptSuffix.label" })}
+            </span>
+            <span className="mt-0.5 block whitespace-pre-wrap">{promptSuffix}</span>
+          </div>
+        </div>
+      ) : null}
+      {promptSuffix && promptSuffixMode !== "user-suffix" ? (
+        <div
+          className="mt-1 flex items-center justify-end gap-1 text-ui-xs text-foreground-subtlest"
+          data-testid="v4-user-input-prompt-suffix-system-hint"
+          title={promptSuffix}
+        >
+          <SparklesIcon className="size-3.5 shrink-0 text-primary" aria-hidden />
+          {intl.formatMessage({ id: "chat.toolbar.promptSuffix.hintSystem" })}
+        </div>
+      ) : null}
       {row.source?.kind === "session" && <SessionSourceHint source={row.source} />}
       {row.source?.kind === "genUi" && (
         <div
@@ -1293,6 +1329,16 @@ const SingleUserInputRowView = memo(function SingleUserInputRowView({
           data-v4-user-input-source="genUi"
         >
           {intl.formatMessage({ id: "genUi.from" }, { name: row.source.title || "Gen UI" })}
+        </div>
+      )}
+      {row.source?.kind === "remote-api" && (
+        // 远程链接对话代发：来源标记来自 CLI 持久化的 intent.source，不由 renderer 推断。
+        <div
+          data-v4-user-input-source="remote-api"
+          data-v4-user-input-source-kind="remote-api"
+          className="mt-1 text-right text-ui-sm text-foreground-subtlest"
+        >
+          {intl.formatMessage({ id: "remoteChat.fromRemote" })}
         </div>
       )}
       {row.source?.kind === "pluginUi" || row.source?.kind === "extension" ? (

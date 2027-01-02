@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createContextBuilder } from "../src/context/index.js";
 import { createTestRuntimeModel } from "./test-runtime-model.js";
+import type { ModelProperties } from "@zcode/contracts";
 
 import { buildMemorySection } from "../src/context/sections/memory.js";
 import {
@@ -1807,4 +1808,46 @@ it("preserves custom meta sections in the instruction carrier", () => {
     })
     .build();
   expect(metaAttachment(result, "context_prefix")).toBe("custom context");
+});
+
+describe("ContextBuilder model instructions (promptSuffix system mode)", () => {
+  const envInfo = {
+    cwd: "/workspace",
+    platform: "linux" as const,
+    shell: "bash",
+    osVersion: "test",
+    nodeVersion: "24",
+  };
+  const suffixModel = (propertyOverrides: Partial<ModelProperties>) =>
+    createTestRuntimeModel({
+      providerId: "new-provider",
+      modelId: "muse-glimmer-1.5",
+      generateText: async () => {
+        throw new Error("context rendering must not execute the model");
+      },
+      propertyOverrides,
+    });
+
+  it("injects the promptSuffix as a Model Instructions section in the dynamic system block", () => {
+    const result = createContextBuilder({
+      workingDirectory: "/workspace",
+      envInfo,
+      model: suffixModel({ promptSuffix: "Be thorough." }),
+    }).build();
+    const dynamicSystem = String(result.systemMessages[2]?.content ?? "");
+    expect(dynamicSystem).toContain("# Model Instructions\nBe thorough.");
+  });
+
+  it("skips the section in user-suffix mode and when no suffix is configured", () => {
+    const userSuffix = createContextBuilder({
+      workingDirectory: "/workspace",
+      envInfo,
+      model: suffixModel({ promptSuffix: "Be thorough.", promptInjectionMode: "user-suffix" }),
+    }).build();
+    expect(String(userSuffix.systemMessages[2]?.content ?? "")).not.toContain(
+      "# Model Instructions",
+    );
+    const plain = createContextBuilder({ workingDirectory: "/workspace", envInfo }).build();
+    expect(String(plain.systemMessages[2]?.content ?? "")).not.toContain("# Model Instructions");
+  });
 });

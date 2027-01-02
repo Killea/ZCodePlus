@@ -87,6 +87,19 @@ export const completeModelPropertiesDataSchema = z
      * 缺省只执行字节预算。
      */
     maxVisionTokens: z.number().int().positive().optional(),
+    /**
+     * 模型级 user 消息尾巴（可选）：非空时，每条新的 real_user 任务消息在
+     * 模型可见历史中追加此文本（见 apps/zcode-cli/docs/design/v2/loop/prompt-suffix.md）。
+     * 缺省不追加；不进 system prompt 与持久化展示。
+     */
+    promptSuffix: z.string().min(1).optional(),
+    /**
+     * promptSuffix 的投放模式（可选，缺省 "system"）：
+     * "system" 进 system[2] 动态段末尾的 Model Instructions（每请求一份）；
+     * "user-suffix" 保留旧行为：每条 real_user 任务消息末尾追加（custom system
+     * prompt 模式下动态段不发时用）。见 prompt-suffix.md。
+     */
+    promptInjectionMode: z.enum(["system", "user-suffix"]).optional(),
   })
   .strict();
 export const modelPropertiesDataSchema = z

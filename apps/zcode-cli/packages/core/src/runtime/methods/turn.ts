@@ -12,6 +12,7 @@ import {
 } from "./hooks.js";
 import { refreshWorkspaceTrustAdmission } from "./mcp.js";
 import { withConversationQuotes } from "../helpers/conversation-quotes.js";
+import { applyModelPromptSuffix } from "../helpers/prompt-suffix.js";
 import {
   ensureGroupTaskPermissionScope,
   readFirstMessageAttribution,
@@ -756,12 +757,22 @@ export async function executeTurnCommand(
             visibility: "model-only",
           });
         } else if (options?.skipInputRecord !== true) {
+          // 消息追加仅 user-suffix 模式：system 模式的指令进 system[2] 动态段
+          // （builder 唯一写入），history 保持原文。guide/steer 插话走 steering.ts
+          // 不经过此分支。见 prompt-suffix.md。
+          const userSuffixModel =
+            admittedModel?.properties.promptInjectionMode === "user-suffix"
+              ? admittedModel
+              : undefined;
           this.messageHistory.addEntries(
             buildRuntimeUserEntriesFromTurn(
-              withConversationQuotes(
-                input,
-                options?.intent?.conversationQuotes,
-                options?.intent?.botGroupSource,
+              applyModelPromptSuffix(
+                withConversationQuotes(
+                  input,
+                  options?.intent?.conversationQuotes,
+                  options?.intent?.botGroupSource,
+                ),
+                userSuffixModel,
               ),
               resolvedAttachments,
               {
