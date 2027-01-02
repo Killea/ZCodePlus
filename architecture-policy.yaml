@@ -2170,6 +2170,14 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/remoteChatToken.ts]
     reason: 远程链接对话机器级共享 token 的生成/持久化/缓存（~/.zcode/remote-chat-token）；纯文件与 crypto 逻辑，无业务状态。
+  - id: prompt-suffix-helper
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/core/src/runtime/helpers/prompt-suffix.ts]
+    reason: 模型级增强指令尾巴的派生/注入纯函数（system 注入与 user-suffix 追加的唯一入口）；不改 runtime 结构与依赖方向。
+  - id: prompt-suffix-badge
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/v4/composer/PromptSuffixBadge.tsx]
+    reason: composer 工具栏模型尾巴提示徽标（纯展示 + resolvePromptSuffix 导出）；只复用既有 ChatContextUsage 邻接布局，不改 ui 模块边界。
   - id: official-glm54-model-id-catalog-edit
     rule: unmanaged-new-file
     paths: [packages/shared/src/official-glm-model-id.ts]
