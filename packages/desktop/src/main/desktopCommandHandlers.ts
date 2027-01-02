@@ -763,6 +763,11 @@ export async function executeDesktopCommand(options: {
     case DesktopCommandIds.ToggleDevTools:
       targetWindow?.webContents.toggleDevTools();
       return;
+    // 重新加载 renderer：host/CLI 生命周期属窗口而非 renderer 加载周期，
+    // dom-ready 的 reattach 分支会给存活 host 补挂新 RPC 端口，活动会话不受影响。
+    case DesktopCommandIds.ReloadWindow:
+      targetWindow?.webContents.reload();
+      return;
     case DesktopCommandIds.OpenResourceManager:
       openResourceManager();
       return;

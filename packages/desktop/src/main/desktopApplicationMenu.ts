@@ -202,6 +202,12 @@ function buildApplicationMenuTemplate(options: {
       label: getLabel(desktopMenuMessageIds.view),
       submenu: [
         {
+          label: getLabel(desktopMenuMessageIds.viewReload),
+          accelerator: resolveMenuAccelerator(options, "reloadWindow", "CmdOrCtrl+R"),
+          click: () => void options.executeDesktopCommand(DesktopCommandIds.ReloadWindow),
+        },
+        { type: "separator" as const },
+        {
           label: getLabel(desktopMenuMessageIds.viewToggleFullScreen),
           role: "togglefullscreen" as const,
           click: () => void options.executeDesktopCommand(DesktopCommandIds.ToggleFullScreen),

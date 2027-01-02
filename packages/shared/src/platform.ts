@@ -794,6 +794,7 @@ export const DesktopCommandIds = {
   MinimizeWindow: "minimizeWindow",
   ToggleMaximizeWindow: "toggleMaximizeWindow",
   ToggleFullScreen: "toggleFullScreen",
+  ReloadWindow: "reloadWindow",
   ResetWindowSize: "resetWindowSize",
   ResetZoom: "resetZoom",
   ZoomIn: "zoomIn",
