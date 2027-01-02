@@ -3426,6 +3426,9 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
     // 远程链接对话：main HTTP 转发。只服务本 Host 绑定的本地 workspace；不属本 Host
     // 的会话不回复（main 广播给全部 Host，首个回复者胜出，超时则 404）。
     const replyPort = port;
+    // 与 UpdateDataBaseDir host 侧一致：转移来的 MessagePortMain 先 start 再 postMessage，
+    // 避免未激活端口的发出消息被缓冲（main 侧 port1 同理需 start 才能收到回复）。
+    replyPort?.start();
     const reply = (result: Record<string, unknown>) => {
       try {
         replyPort?.postMessage(result);

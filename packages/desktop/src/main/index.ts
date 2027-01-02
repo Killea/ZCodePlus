@@ -1447,6 +1447,11 @@ async function dispatchRemoteChat(request: RemoteChatDispatchRequest): Promise<R
           error: result.error,
         });
       });
+      // Bug 根因：Electron MessagePortMain 接收端不 start() 时，对端 postMessage 回来的
+      // 消息一直排队不派发到 once("message")，main 只能等 15s 定时器误报 session_not_found
+      // （与 line 916 UpdateDataBaseDir 的可用模式一致：注册 listener → start → postMessage）。
+      // host 侧端口只发不听，postMessage 直接发送，无需 start。
+      port1.start();
       try {
         host.postMessage(
           { type: HostMessageTypes.RemoteChatDispatch, requestId, ...request },
