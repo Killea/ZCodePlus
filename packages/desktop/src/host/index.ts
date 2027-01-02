@@ -1878,6 +1878,8 @@ console.error = (...args: unknown[]) => {
 let databaseStartup: ReturnType<typeof createHostDatabaseStartup> | undefined;
 const pendingStartupAttachments = new Map<string, () => void>();
 let activeServices: ServiceCollection | null = null;
+/** InitLocal 绑定的本地 workspace 目标；远程链接对话 dispatch 以它为服务调用目标。 */
+let localWorkspaceTarget: { workspacePath: string; workspaceIdentity?: string } | null = null;
 // 只供 Main 的私有 parentPort 调用，不注册到 renderer/远控可访问的服务集合。
 let desktopDataBaseDirMigration:
   | ReturnType<typeof createSettingServiceWithMigrations>["migrateDesktopDataBaseDir"]
@@ -3420,6 +3422,76 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
     return;
   }
   const port = e.ports[0];
+  if (msg.type === HostMessageTypes.RemoteChatDispatch) {
+    // 远程链接对话：main HTTP 转发。只服务本 Host 绑定的本地 workspace；不属本 Host
+    // 的会话不回复（main 广播给全部 Host，首个回复者胜出，超时则 404）。
+    const replyPort = port;
+    const reply = (result: Record<string, unknown>) => {
+      try {
+        replyPort?.postMessage(result);
+      } catch {
+        // 回复端口已关闭（main 已超时）时静默丢弃。
+      } finally {
+        try {
+          replyPort?.close();
+        } catch {
+          // best effort
+        }
+      }
+    };
+    const zcodeAgentService = activeServices?.getOptional(IZCodeAgentService);
+    if (!zcodeAgentService || !localWorkspaceTarget) {
+      reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: "host_not_ready" });
+      return;
+    }
+    try {
+      if (msg.action === "command") {
+        const ack = await zcodeAgentService.sendConversationCommandV4({
+          ...localWorkspaceTarget,
+          envelope: {
+            commandId: msg.commandId,
+            clientId: "remote-chat",
+            sessionId: msg.sessionId,
+            type: msg.command as never,
+            payload: msg.payload ?? {},
+            issuedAt: Date.now(),
+          },
+        });
+        reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: true, ack });
+      } else {
+        const ping = await zcodeAgentService.sendConversationCommandV4({
+          ...localWorkspaceTarget,
+          envelope: {
+            commandId: `remote-chat-ping:${msg.requestId}`,
+            clientId: "remote-chat",
+            sessionId: msg.sessionId,
+            type: "pingRemoteChat",
+            payload: {},
+            issuedAt: Date.now(),
+          },
+        });
+        if (ping.status !== "accepted") {
+          reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: ping.reasonCode ?? "remoteChatDisabled" });
+          return;
+        }
+        const messages = await zcodeAgentService.readSessionMessages({
+          ...localWorkspaceTarget,
+          sessionId: msg.sessionId,
+          limit: msg.limit,
+          direction: "backward",
+        });
+        reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: true, messages });
+      }
+    } catch (error) {
+      reply({
+        type: HostResponseTypes.RemoteChatDispatchResult,
+        requestId: msg.requestId,
+        ok: false,
+        error: error instanceof Error ? error.message : "dispatch_failed",
+      });
+    }
+    return;
+  }
   if (msg.type === HostMessageTypes.DatabaseStartupControl) {
     if (msg.control.action === "snapshot") databaseStartup?.coordinator.publish();
     else if (msg.control.action === "retry")
@@ -4184,6 +4256,12 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
   if (msg.type === HostMessageTypes.InitLocal) {
     browserBackendIdentity = msg.browserBackendIdentity;
     browserExtensionBackends = msg.browserExtensionBackends ?? [];
+    if (msg.workspacePath) {
+      localWorkspaceTarget = {
+        workspacePath: msg.workspacePath,
+        ...(msg.workspaceIdentity ? { workspaceIdentity: msg.workspaceIdentity } : {}),
+      };
+    }
     if (!port) {
       logger.error("init-local message missing MessagePort");
       return;

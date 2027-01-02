@@ -620,6 +620,10 @@ export const TID_CHAT_MODE_SELECT_ITEM = "chat-mode-select-item";
 export const TID_CHAT_CONTEXT_USAGE_TRIGGER = "chat-context-usage-trigger";
 /** 上下文面板「下次压缩上下文时暂停任务」开关（v4 setCompactPause e2e 锚点） */
 export const TID_CHAT_CONTEXT_USAGE_COMPACT_PAUSE = "chat-context-usage-compact-pause";
+/** 上下文面板「远程链接对话」开关（v4 setRemoteChat e2e 锚点） */
+export const TID_CHAT_CONTEXT_USAGE_REMOTE_CHAT = "chat-context-usage-remote-chat";
+/** 远程链接对话共享 token 展示（可复制） */
+export const TID_CHAT_CONTEXT_USAGE_REMOTE_CHAT_TOKEN = "chat-context-usage-remote-chat-token";
 /** compact-pause parked 等待条（composer 上方，独立于上下文面板） */
 export const TID_COMPACT_PAUSE_BANNER = "compact-pause-banner";
 /** compact-pause 恢复按钮（v4 resumeCompactPause e2e 锚点） */

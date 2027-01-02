@@ -150,6 +150,7 @@ import {
   resumeCompactPause,
   setCompactPause,
 } from "./compact-pause.js";
+import { isRemoteChatEnabled, setRemoteChat } from "./remote-chat.js";
 import { microcompactIfNeeded } from "./microcompact.js";
 import { reactiveCompactAfterContextExceeded } from "./compact.js";
 import { compactActiveConversation } from "./compact-active.js";
@@ -373,6 +374,8 @@ export function installAgentRuntimeMethods(ctor: AgentRuntimeConstructor): void 
   proto.setCompactPause = setCompactPause;
   proto.resumeCompactPause = resumeCompactPause;
   proto.isCompactPaused = isCompactPaused;
+  proto.setRemoteChat = setRemoteChat;
+  proto.isRemoteChatEnabled = isRemoteChatEnabled;
   proto.parkForCompactPause = parkForCompactPause;
   proto.microcompactIfNeeded = microcompactIfNeeded;
   proto.reactiveCompactAfterContextExceeded = reactiveCompactAfterContextExceeded;

@@ -217,6 +217,7 @@ export function createDesktopPlatform(options: {
     getZCodeStdioTapDevState: () =>
       window.zcode.getZCodeStdioTapDevState?.() ??
       Promise.resolve({ enabled: false, visible: false, logDir: "", statePath: "" }),
+    getRemoteChatToken: () => window.zcode.getRemoteChatToken!(),
     executePreinstalledToolsCommand: (command) =>
       window.zcode.executePreinstalledToolsCommand!(command),
     getPreinstalledToolsState: () => window.zcode.getPreinstalledToolsState!(),

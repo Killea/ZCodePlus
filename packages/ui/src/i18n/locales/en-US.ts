@@ -6982,6 +6982,12 @@ const enUS: Record<string, string> = {
   "chat.contextUsage.compactPause": "Pause task on next context compaction",
   "chat.contextUsage.compactPause.hint":
     "The turn parks at the next automatic compaction and waits for you; resume to continue.",
+  "chat.contextUsage.remoteChat": "Allow remote-linked chat",
+  "chat.contextUsage.remoteChat.hint":
+    "When on, external agents can read context and send messages to this session over the local HTTP API.",
+  "chat.contextUsage.remoteChat.tokenHint": "Shared token (shared by all sessions):",
+  "chat.contextUsage.remoteChat.copy": "Copy",
+  "remoteChat.fromRemote": "Sent via remote-linked chat",
   "compactPause.waiting": "Paused before context compaction",
   "compactPause.waiting.detail":
     "This turn is parked at the next automatic context compaction. Resume to continue with compaction.",

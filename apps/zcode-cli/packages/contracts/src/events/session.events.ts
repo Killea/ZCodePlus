@@ -181,6 +181,9 @@ export const SessionEventType = {
   // 「下次压缩上下文时暂停任务」：armed/paused 投影事实变化时发射（会话级内存态，
   // 冷恢复不重建；park 闸与 resume 命令共用，见 docs/conversation-product-protocol.md）。
   CompactPauseChanged: "compact_pause_changed",
+  // 「远程链接对话」：enabled 投影事实变化时发射（会话级内存态，冷恢复不重建，
+  // 见 docs/conversation-product-protocol.md）。
+  RemoteChatChanged: "remote_chat_changed",
   RewindTriggered: "rewind_triggered",
   CheckpointCreated: "checkpoint_created",
   WorkspaceFileChangeSummary: "workspace_file_change_summary",
@@ -642,6 +645,11 @@ export interface CompactPauseChangedPayload {
   paused: boolean;
   /** park 标识：单调递增；resume 回声它，防止迟到的 resume 释放后续 park。 */
   parkId: number;
+}
+
+export interface RemoteChatChangedPayload {
+  /** 远程链接对话开关态；关闭时远程 HTTP API 对该会话不可见。 */
+  enabled: boolean;
 }
 
 export interface FollowupModeChangedPayload {

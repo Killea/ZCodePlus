@@ -100,6 +100,7 @@ import type {
   BackgroundWorkSummary,
   CompactPauseState,
   ConversationDelta,
+  RemoteChatState,
   ConversationRow,
   ConversationRowTarget,
   ConversationSnapshot,
@@ -2334,6 +2335,8 @@ export class ProductProjection {
         return this.onFollowupModeChanged(event);
       case SessionEventType.CompactPauseChanged:
         return this.onCompactPauseChanged(event);
+      case SessionEventType.RemoteChatChanged:
+        return this.onRemoteChatChanged(event);
       case SessionEventType.SessionModeChanged:
         return this.onSessionModeChanged(event);
       case SessionEventType.TurnComplete:
@@ -5136,6 +5139,16 @@ export class ProductProjection {
         },
       },
     ];
+  }
+
+  // 「远程链接对话」：RemoteChatChanged → remoteChat 事实（整键替换，去重后单 delta）。
+  private onRemoteChatChanged(event: SessionEvent): ConversationDelta[] {
+    const payload = event.payload as { enabled?: boolean };
+    const next: RemoteChatState = { enabled: payload.enabled === true };
+    if (this.snapshot.remoteChat?.enabled === next.enabled) {
+      return [];
+    }
+    return [{ op: "state.updated", patch: { remoteChat: next } }];
   }
 
   /**

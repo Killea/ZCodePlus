@@ -3458,6 +3458,8 @@ function isNonActivitySessionEvent(event: SessionEvent): boolean {
     event.type === SessionEventType.SessionModeChanged ||
     event.type === SessionEventType.FollowupModeChanged ||
     event.type === SessionEventType.CompactPauseChanged ||
+    // 远程链接对话开关翻转是会话级配置位，不应刷新历史活动时间（同 compact-pause）。
+    event.type === SessionEventType.RemoteChatChanged ||
     event.type === SessionEventType.SessionTitleUpdated ||
     event.type === SessionEventType.SessionResumed ||
     event.type === SessionEventType.WorkspaceHookAdmissionUpdated ||

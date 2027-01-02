@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-remote-chat",
+  "spec": "./test/e2e/conversation-session/context/conversation-session-remote-chat.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-remote-chat.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "upstream-remote-chat-title-generic",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "稳定构造标题 sidecar 响应，避免标题生成请求误命中业务 case fixture。"
+    },
+    {
+      "id": "upstream-remote-chat-basic",
+      "kind": "main",
+      "source": "capture",
+      "timingPolicy": "recorded-stream"
+    }
+  ]
+}

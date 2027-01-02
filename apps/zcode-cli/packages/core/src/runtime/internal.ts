@@ -226,6 +226,8 @@ export interface AgentRuntimeInternal
   compactPauseResume?: (() => void) | undefined;
   /** park 标识：单调递增，park 闸装 resolver 时 +1；resume 回声它防 stale（迟到的 resume 不释放后续 park）。 */
   compactPauseParkId: number;
+  /** 「远程链接对话」开关；会话内存态，默认关闭，重启复位。 */
+  remoteChatEnabled: boolean;
   runtimeCommandQueue: RuntimeCommandQueue;
   runtimeCommandDrainActive: boolean;
   activeForegroundExecution?: ActiveForegroundExecutionState;

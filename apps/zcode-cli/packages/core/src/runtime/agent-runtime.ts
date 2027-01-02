@@ -291,6 +291,8 @@ export class AgentRuntime {
   private compactPauseArmed = false;
   private compactPauseResume?: () => void;
   private compactPauseParkId = 0;
+  // 「远程链接对话」开关；会话内存态，默认关闭，重启复位。与 compactPauseArmed 同层同所有者。
+  private remoteChatEnabled = false;
   private runtimeCommandQueue: RuntimeCommandQueue;
   private runtimeCommandDrainActive = false;
   private activeForegroundExecution?: ActiveForegroundExecutionState;
@@ -794,6 +796,10 @@ export interface AgentRuntime {
   ): Promise<import("./methods/compact-pause.js").ResumeCompactPauseResult>;
   /** 命令边界 compactPaused 守卫的权威事实：当前是否处于 park。 */
   isCompactPaused(): boolean;
+  /** v4 setRemoteChat：「远程链接对话」开关（会话级，内存态，默认关闭）。 */
+  setRemoteChat(options: { enabled: boolean; traceContext: TraceContext }): Promise<void>;
+  /** 命令边界守卫的权威事实：远程 HTTP API 是否可达本会话。 */
+  isRemoteChatEnabled(): boolean;
   /** v4 switchModelConfig：模型选型变化后补发 ModelSelected（config/marker 投影）。 */
   emitModelSelected(options: {
     modelSelection: ModelSelection;

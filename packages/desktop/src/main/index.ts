@@ -111,11 +111,18 @@ import {
   type UpdateStatePayload,
   type TelemetryEventPayload,
   HostMessageTypes,
+  HostResponseTypes,
   InternalChannels,
 } from "@zcode/shared";
 import { logger, webRemoteControlRelayLogger, flushLocalTtftLogs } from "./logger.js";
 import { markMainLaunchAppReady } from "./desktopLaunchMarks.js";
 import { createCuaPipFocusRouter, resolveCuaPipWindowKey } from "./cuaPipFocusRouter.js";
+import {
+  createRemoteChatHttpServer,
+  type RemoteChatDispatchRequest,
+  type RemoteChatDispatchResult,
+} from "./remoteChatHttp.js";
+import { getRemoteChatToken } from "./remoteChatToken.js";
 import { createDesktopTelemetryFetch } from "./desktopTelemetryFetch.js";
 import {
   acknowledgePostUpdateReleaseNotes,
@@ -1392,6 +1399,69 @@ if (!process.env.ZCODE_E2E_RUN_ID?.trim()) {
   });
 }
 app.on("will-quit", () => void chromeExtensionBrowserBridge.close());
+
+// 远程链接对话 HTTP：广播给全部窗口 Host，首个回复者胜出（Host 只服务自绑定的本地
+// workspace，不属本 Host 的会话不回复）。Main 只做鉴权、解析与转发，不承载业务状态。
+async function dispatchRemoteChat(request: RemoteChatDispatchRequest): Promise<RemoteChatDispatchResult> {
+  const requestId = randomUUID();
+  return new Promise<RemoteChatDispatchResult>((resolve) => {
+    const hosts = [...windowHostProcessMap.values()];
+    if (hosts.length === 0) {
+      resolve({ ok: false, error: "session_not_found" });
+      return;
+    }
+    let settled = false;
+    const ports: InstanceType<typeof MessageChannelMain>["port1"][] = [];
+    const settle = (result: RemoteChatDispatchResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      for (const port of ports) {
+        try {
+          port.close();
+        } catch {
+          // best effort
+        }
+      }
+      resolve(result);
+    };
+    const timer = setTimeout(() => settle({ ok: false, error: "session_not_found" }), 15000);
+    for (const host of hosts) {
+      const { port1, port2 } = new MessageChannelMain();
+      ports.push(port1);
+      port1.once("message", ({ data }) => {
+        const result = data as { type?: string; requestId?: string; ok?: boolean; ack?: RemoteChatDispatchResult["ack"]; messages?: RemoteChatDispatchResult["messages"]; error?: string };
+        if (result.type !== HostResponseTypes.RemoteChatDispatchResult || result.requestId !== requestId) {
+          return;
+        }
+        settle({ ok: result.ok === true, ack: result.ack, messages: result.messages, error: result.error });
+      });
+      try {
+        host.postMessage(
+          { type: HostMessageTypes.RemoteChatDispatch, requestId, ...request },
+          [port2],
+        );
+      } catch {
+        port1.close();
+        port2.close();
+      }
+    }
+  });
+}
+
+const remoteChatHttp = createRemoteChatHttpServer({
+  getToken: getRemoteChatToken,
+  dispatch: dispatchRemoteChat,
+  logger,
+});
+app.whenReady().then(async () => {
+  try {
+    await remoteChatHttp.start();
+  } catch (error) {
+    logger.warn("[remote-chat] failed to start HTTP server", error);
+  }
+});
+app.on("will-quit", () => void remoteChatHttp.close());
 
 let forceUpdateMainWindowCreationBlocked = false;
 

@@ -62,6 +62,24 @@ export function rejectIfCompactPaused(record: V4SessionRecordView): void {
   }
 }
 
+/** 远程链接对话未开启：source.kind === "remote-api" 的 sendText 被拒（HTTP 层映射 403）。 */
+export class V4RemoteChatDisabledError extends Error {
+  readonly reasonCode = "remoteChatDisabled";
+  constructor(sessionId: string) {
+    super(`v4 remote-chat disabled for session: ${sessionId}`);
+    this.name = "V4RemoteChatDisabledError";
+  }
+}
+
+/** 远程发送与 park 冲突：park 期间远程消息不打扰等待（HTTP 层映射 409）。 */
+export class V4RemoteChatCompactPausedError extends Error {
+  readonly reasonCode = "remoteChatCompactPaused";
+  constructor(sessionId: string) {
+    super(`v4 remote-chat rejected while compact-paused: ${sessionId}`);
+    this.name = "V4RemoteChatCompactPausedError";
+  }
+}
+
 /**
  * sendText：只做协议/held/model/附件校验，start/queue 交给同一 session 的 Core admission。
  * held（choice）时仍按 heldQueueDisposition 裁决。
@@ -76,6 +94,16 @@ async function sendText(
     ...normalizeGenUiInput(originalPayload.text, originalPayload.genUiContext),
   };
   const record = requireRecord(host, envelope.sessionId);
+  // 远程链接对话守卫（副作用前）：未开启即拒；park 期间不打扰等待。仅限 source=remote-api，
+  // 本地发送的既有语义不变。
+  if (originalPayload.source?.kind === "remote-api") {
+    if (!record.app.runtime?.isRemoteChatEnabled?.()) {
+      throw new V4RemoteChatDisabledError(record.app.sessionId);
+    }
+    if (record.app.runtime?.isCompactPaused?.()) {
+      throw new V4RemoteChatCompactPausedError(record.app.sessionId);
+    }
+  }
   // Bug 根因：旧校验只看正文，UI 已允许的 attachment-only query 会在 CLI 被误判为空。
   if (
     !hasPromptInput(rawPayload.text, rawPayload.attachments) &&

@@ -2154,6 +2154,22 @@ global:
   acceptedUpstreamSnapshot: scripts/architecture/upstream-snapshot.json
 
 exceptions:
+  - id: remote-chat-handler
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/remote-chat.ts]
+    reason: 远程链接对话命令组（setRemoteChat / pingRemoteChat / steerQueuedItem，docs/conversation-product-protocol.md「远程链接对话」）；只用既有 handler 样板与 runtime 方法，不改模块边界，接管整个 zcode-cli 包不在本次范围内。
+  - id: remote-chat-runtime-method
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/core/src/runtime/methods/remote-chat.ts]
+    reason: 远程链接对话会话级内存开关（setRemoteChat / isRemoteChatEnabled），与 compact-pause.ts 同形；不改 runtime 结构与依赖方向。
+  - id: remote-chat-http-server
+    rule: unmanaged-new-file
+    paths: [packages/desktop/src/main/remoteChatHttp.ts]
+    reason: 远程链接对话 HTTP 层（plain node:http，只做鉴权与转发，不承载业务状态）；dispatch 可注入，接管整个 desktop 包不在本次范围内。
+  - id: remote-chat-token
+    rule: unmanaged-new-file
+    paths: [packages/desktop/src/main/remoteChatToken.ts]
+    reason: 远程链接对话机器级共享 token 的生成/持久化/缓存（~/.zcode/remote-chat-token）；纯文件与 crypto 逻辑，无业务状态。
   - id: official-glm54-model-id-catalog-edit
     rule: unmanaged-new-file
     paths: [packages/shared/src/official-glm-model-id.ts]

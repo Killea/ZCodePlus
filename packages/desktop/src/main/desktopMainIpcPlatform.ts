@@ -34,6 +34,7 @@ import {
 } from "@desktop/main/file-open-apps/index.js";
 import type { FileApplicationTarget } from "@zcode/shared";
 import { getApplicationIcon } from "./applicationIcons.js";
+import { getRemoteChatToken } from "./remoteChatToken.js";
 import { exportLogs } from "./exportLogs.js";
 import { resolveCommunityUrl } from "./desktopCommandHandlers.js";
 import { openInEditor } from "./openInEditor.js";
@@ -129,6 +130,9 @@ export function registerPlatformIpcHandlers(options: {
   /** Browser tab 关闭、挂起、恢复与跨重启 shell IPC。 */
   browserViewResidencyHandlers?: BrowserViewResidencyIpcHandlers;
 }) {
+  // 远程链接对话：面板开启开关后读取机器级共享 token 展示（生成/持久化在 remoteChatToken）。
+  ipcMain.handle(PlatformChannels.GetRemoteChatToken, () => getRemoteChatToken());
+
   ipcMain.handle(PlatformChannels.UpdateDataBaseDir, (event, payload: unknown) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || win.webContents !== event.sender || event.senderFrame !== event.sender.mainFrame) {

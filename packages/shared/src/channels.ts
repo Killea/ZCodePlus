@@ -242,6 +242,8 @@ export const PlatformChannels = {
   PluginSandboxConsumeUserGesture: "zcode:plugin-sandbox-consume-user-gesture",
   /** renderer → main：查询自身 webContents id，作为沙箱登记的 owner */
   PluginSandboxOwnerWebContentsId: "zcode:plugin-sandbox-owner-web-contents-id",
+  /** Renderer → Main：读取远程链接对话的机器级共享 token（展示/复制用）。 */
+  GetRemoteChatToken: "zcode:remote-chat:get-token",
   /** 打开系统目录选择框 */
   SelectDirectory: "zcode:select-directory",
   /** Renderer → Main：登记并执行数据目录迁移。 */
@@ -713,6 +715,8 @@ export const HostMessageTypes = {
   CredentialKeyShareResult: "credential-key-share-result",
   /** Main → 发起窗口的 Host：执行已准入的数据目录迁移。 */
   UpdateDataBaseDir: "update-data-base-dir",
+  /** main → Host：远程链接对话 HTTP 转发（command / context），经回复端口应答。 */
+  RemoteChatDispatch: "remote-chat-dispatch",
   /** main → Host：准备手机项目目录，只复用已在线物理 Source。 */
   PrepareProjectWorkspace: "prepare-project-workspace",
   DatabaseStartupControl: "database-startup-control",
@@ -792,6 +796,8 @@ export const HostResponseTypes = {
   CredentialKeyShareRequest: "credential-key-share-request",
   /** 发起窗口的 Host → Main：通知登记的迁移已完成或失败。 */
   DataBaseDirUpdateResult: "data-base-dir-update-result",
+  /** Host → main：远程链接对话 dispatch 结果（经回复端口）。 */
+  RemoteChatDispatchResult: "remote-chat-dispatch-result",
   /** Host → main：已准入的目录与 scope，main 不解释项目业务。 */
   ProjectWorkspacePrepared: "project-workspace-prepared",
   DatabaseStartupState: "database-startup-state",
