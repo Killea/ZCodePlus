@@ -2658,6 +2658,10 @@ exceptions:
       - packages/ui/src/components/workflow-timeline/WorkflowRosterParts.tsx
       - packages/ui/src/v4/BotTopicPreparation.tsx
     reason: 已准入的四个存量 UI 文件仅统一 Lucide 图标为 LoaderCircle（docs/design/loading-icons.md），不新增文件、不改变状态 owner、公共契约或模块依赖；本次不接管其所在业务模块。
+  - id: ui-composer-hooks-picker-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/v4/composer/V4ComposerHooksPicker.tsx]
+    reason: Composer 工具栏「结束时触发的 hook」CRUD picker（与 V4ComposerMemoryPicker 同款宿主注入契约，复用 hooksStore 与 Stop 事件）；落在未受管的 v4/composer 目录、与同目录记忆/工具 picker 同级，不为整个 composer 目录登记 managed 模块。
   - id: ui-more-locales-existing-edit
     rule: unmanaged-new-file
     paths:

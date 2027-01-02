@@ -490,6 +490,8 @@ export const TID_SETTINGS_GLOBAL_MEMORY_PROMPT_INFO = "settings-global-memory-pr
 export const TID_SETTINGS_GLOBAL_MEMORY_DELETE = "settings-global-memory-delete";
 /** Composer 全局记忆多选 picker 触发器 */
 export const TID_V4_COMPOSER_MEMORY_PICKER = "v4-composer-memory-picker";
+/** Composer「结束时触发的 hook」CRUD picker 触发器 */
+export const TID_V4_COMPOSER_HOOKS_PICKER = "v4-composer-hooks-picker";
 /** Memory 设置模块刷新按钮 */
 export const TID_SETTINGS_MEMORY_REFRESH = "settings-memory-refresh";
 /** Memory Workspace Scope 菜单触发器 */

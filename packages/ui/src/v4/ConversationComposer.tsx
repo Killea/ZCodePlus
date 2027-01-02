@@ -231,6 +231,9 @@ import { deleteConversationAnnotationWithUndo } from "@/selection-comment/index.
 import { V4ComposerCuaEntry } from "@/v4/composer/V4ComposerCuaEntry.js";
 import type { ModelConfigSelectGuide } from "@/ModelConfigSelect.js";
 import { V4ComposerMemoryPicker } from "@/v4/composer/V4ComposerMemoryPicker.js";
+import { V4ComposerHooksPicker } from "@/v4/composer/V4ComposerHooksPicker.js";
+import { useHooksStore } from "@/store/hooksStore.js";
+import type { HookConfig } from "@zcode/shared";
 import {
   V4ComposerToolsPicker,
   selectPickableMcpServers,
@@ -921,6 +924,76 @@ function ConversationComposerImpl({
         return next;
       });
       return true;
+    },
+    [services],
+  );
+  // 「结束时触发的 hook」picker：数据走 hooksStore（单例，与设置页同源），只展示 Stop 类；
+  // 菜单打开时 initialize 当前 workspace（与记忆 picker「打开才拉取」同款懒加载语义）。
+  const hooks = useHooksStore((state) => state.hooks);
+  const stopHooks = useMemo(() => hooks.filter((hook) => hook.event === "Stop"), [hooks]);
+  const hooksLoading = useHooksStore((state) => state.loading);
+  const hooksError = useHooksStore((state) => state.error);
+  const handleHooksMenuOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) return;
+      const hooksService = services?.hooksService;
+      if (!hooksService || !workspacePath) return;
+      void useHooksStore
+        .getState()
+        .initialize(workspacePath, workspaceIdentity, hooksService)
+        .catch(() => undefined);
+    },
+    [services, workspacePath, workspaceIdentity],
+  );
+  const handleCreateStopHook = useCallback(
+    async (config: HookConfig): Promise<boolean> => {
+      const hooksService = services?.hooksService;
+      if (!hooksService) return false;
+      try {
+        await useHooksStore.getState().addHook(config, hooksService);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [services],
+  );
+  const handleUpdateStopHook = useCallback(
+    async (id: string, config: HookConfig): Promise<boolean> => {
+      const hooksService = services?.hooksService;
+      if (!hooksService) return false;
+      try {
+        await useHooksStore.getState().updateHook(id, config, hooksService);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [services],
+  );
+  const handleDeleteStopHook = useCallback(
+    async (id: string): Promise<boolean> => {
+      const hooksService = services?.hooksService;
+      if (!hooksService) return false;
+      try {
+        await useHooksStore.getState().deleteHook(id, hooksService);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [services],
+  );
+  const handleToggleStopHook = useCallback(
+    async (id: string, enabled: boolean): Promise<boolean> => {
+      const hooksService = services?.hooksService;
+      if (!hooksService) return false;
+      try {
+        await useHooksStore.getState().toggleHook(id, enabled, hooksService);
+        return true;
+      } catch {
+        return false;
+      }
     },
     [services],
   );
@@ -3300,6 +3373,18 @@ function ConversationComposerImpl({
           onDeleteMemory={handleDeleteGlobalMemory}
           disabled={disabled}
         />
+        {/* 结束时触发的 hook：CRUD（仅 Stop 类），与记忆 picker 同款宿主注入契约。 */}
+        <V4ComposerHooksPicker
+          hooks={stopHooks}
+          loading={hooksLoading}
+          error={hooksError}
+          onMenuOpenChange={handleHooksMenuOpenChange}
+          onCreateHook={handleCreateStopHook}
+          onUpdateHook={handleUpdateStopHook}
+          onDeleteHook={handleDeleteStopHook}
+          onToggleHook={handleToggleStopHook}
+          disabled={disabled}
+        />
         {/* 最近 3 条用户 prompt 的 peek 图标：hover 即可回看当前 session 在做什么。 */}
         <V4ComposerRecentPromptsHint items={recentPromptItems} />
         {/* MCP/插件推荐选择器（Tools Picker）：逐条 opt-in，发送成功复位；
@@ -3339,6 +3424,14 @@ function ConversationComposerImpl({
       globalMemoryEntries,
       globalMemoryListState,
       globalMemorySelectedIds,
+      stopHooks,
+      hooksLoading,
+      hooksError,
+      handleCreateStopHook,
+      handleDeleteStopHook,
+      handleHooksMenuOpenChange,
+      handleToggleStopHook,
+      handleUpdateStopHook,
       handleConfigPickerOpenChange,
       handleCreateGlobalMemory,
       handleDeleteGlobalMemory,
