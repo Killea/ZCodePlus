@@ -1050,6 +1050,7 @@ export const hostRemoteChatDispatchMessageSchema = z.discriminatedUnion("action"
       command: z.string().min(1),
       commandId: nonEmptyStringSchema,
       payload: z.record(z.string(), z.unknown()).optional(),
+      token: z.string().optional(),
     })
     .strict(),
   z
@@ -1059,6 +1060,14 @@ export const hostRemoteChatDispatchMessageSchema = z.discriminatedUnion("action"
       action: z.literal("context"),
       sessionId: nonEmptyStringSchema,
       limit: z.number().int().min(1).max(200),
+      token: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("remote-chat-dispatch"),
+      requestId: z.uuid(),
+      action: z.literal("list"),
     })
     .strict(),
 ]);

@@ -509,7 +509,7 @@ auto compact 是系统插入的前置维护步骤，不占用户 queue。它围�
 - **恢复准入（旁路控制，不进队列）**：parked turn 仍占用 runtime 命令通道，恢复若排队会死锁——恢复命令经 V4 command admission 直达 runtime 控制方法，作为当前执行的旁路控制，不走 `submitPrompt`、队列提升或 goal 续跑（`resumeGoal` 类路径会因活跃 controller 被拒，恰是 compact resume 面临的条件，不能借用）。runtime 在发布 paused 前原子消费 armed 并装好恢复 resolver；恢复原子取用并清除 resolver、只 resolve 一次、容忍重复投递；以 park 标识（或等价 revision）做 stale-resume 防护，迟到的恢复不得释放下一次 park。不引入轮询、超时或第二状态所有者。
 - **stop 禁用与抢占禁止（命令边界强制）**：进入 park 后本轮只能恢复。投影禁用 stop 只覆盖可见按钮；不变量必须在命令边界强制——`compactPaused` 守卫在副作用前拒绝用户 stop 及全部等价抢占路径（`sendQueuedNow`、强制 start-now、编辑重跑抢占、goal pause 的 controller abort、来自其它 client 的 stale 命令），保留现有前台执行身份检查。内部 shutdown 与致命 abort 例外：释放 waiter、传播 abort，不启动压缩，不挂住 shutdown 生命周期。
 - **手动 compact 规则**：park 期间新的手动 `/compact` 一律按 `compactOperationLock` 拒绝（slash、面板、命令 preflight 一致）；park 前已入队的手动 compact 保留；恢复入口不受该队列项影响。普通后续文本与 goal 在 park 期间按 deferred input 排队，不做即时 steer 或队列提升。
-- **状态所有者**：armed / paused / 恢复 resolver 统一挂在 CLI runtime 的会话级状态上（单一所有者，与 `autoCompactConsecutiveFailures` 同层）；UI 经命令 arm/恢复、经会话投影只读展示，不另存第二份。会话内内存态，生命周期即驻留 runtime：runtime 重启（含 idle eviction）后 armed/paused 一并复位、恢复入口消失，旧执行不能凭丢失的 resolver 续跑。子代理与工作流 child 可达同一 regular turn loop，但不继承、不消费父开关；只读 child 会话拒绝直接 arm 命令。
+- **状态所有者**：armed / paused / 恢复 resolver 统一挂在 CLI runtime 的会话级状态上（单一所有者，与 `autoCompactConsecutiveFailures` 同层）；UI 经命令 arm/恢复、经会话投影只读展示，不另存第二份。**armed 是内存态**，runtime 重启（含 idle eviction）后复位；**paused 持久化**为 session_entry `runtime/compact_pause`（`{ paused, parkId, inputId }`：park 时写、resume 或 abort 收尾时清），进程死亡（含 shutdown）保留——重启后 paused 仍为权威事实，恢复入口不丢。子代理与工作流 child 可达同一 regular turn loop，但不继承、不消费父开关；只读 child 会话拒绝直接 arm 命令。
 - **接口**：arm/解除、恢复各为一条会话命令（与 `pauseGoal`/`resumeGoal` 同组同形，经 `dispatchCommand` 派发，由 zcode-protocol-v4 command handler 落到 runtime）；compact-paused 经会话事件/投影下发，UI 据此渲染 waiting 指示（形态不限，banner 或行内元素均可）并禁用 stop。
 - **投影契约**（compact-paused 态，经 live 事件与快照下发，重开面板/切 client/重连都能重建；armed 与 paused 两个事实都要投影）：
 
@@ -525,14 +525,14 @@ auto compact 是系统插入的前置维护步骤，不占用户 queue。它围�
   | compact 时间线 | 恢复前不新增 compact running marker（不复用会置 `canStop:true` 的压缩 marker reducer） |
 
   UI 侧须审计以 `canStop` 派生 `isRunning`/busy 信号的消费者（`SessionPane`、`ConversationComposer` 等），parked 不得显示为 idle。
-- **冷恢复**：pre-request park 可能只留下已持久化的 user input，transcript hydration 的默认终态分类不保证 `completedInterrupted`；实现时须单独验证该路径，防止误导性的成功显示。不需要持久 park marker。
+- **冷恢复（重启后可恢复）**：resume 时 runtime 读 `runtime/compact_pause` entry：paused 时重建 `paused=true` 投影（banner/恢复入口重现、`compactPaused` 守卫继续生效），并以 entry 的 `inputId` 匹配持久化历史中最后一条 user 消息（非 summary、非隐藏提醒）为续跑锚点；匹配不上则清 marker、投影复位，用户手动重发。恢复分两路：有 live resolver（同进程）走原路径；**重启后无 live resolver** 时清 marker、发 `paused=false`，再以 `skipInputRecord` + 原 `recordedInputMessageId`/`inputId` 续跑原输入——不新增 user 消息，续跑 turn 首个 model step 边界经现有 `autoCompactIfNeeded` 压缩后继续。`CompactPauseChanged` 事件仍不参与冷合并重建（entry 是 paused 的唯一持久权威，避免事件重放与 entry 双写分歧）。
 - **验收**：armed 后触发主动自动压缩 → turn 进入 park（投影 compact-paused，stop 不可用，waiting 指示出现）→ 点恢复 → compact `running → success` marker 出现、同一轮继续推进 → 全程 user 消息不增加、无 interrupt marker。E2E 最少覆盖：
   - **CP01 pre-request happy path**：种足历史、经 `ChatContextUsage` arm、观察 armed 投影、发送触发 prompt、观察 park（running、stop 不可用、waiting 可见、开关已消费、无新 compact/主模型请求）；恢复后断言一次 auto compact running→success 且原模型请求继续。
   - **CP02 mid-turn**：受控 in-flight 响应期间 arm，释放产工具响应，在下一个合格 model 边界 park；恢复前后同一 turn ID、前台执行 ID、user 消息 ID 与文本不变。
   - **CP03 one-shot**：再次合格主动压缩正常执行不 park；显式再 arm 才再次 park；重复/迟到恢复不释放错误的 park。
   - **CP04 scope**：手动 compact、reactive 兜底、低于阈值、历史不足、breaker 拒绝都不消费 armed；park 后下游 skipped/failed 单独覆盖。
   - **CP05 exclusion**：直接 stop、stale 远端 stop、`sendQueuedNow`、强制 start-now、编辑抢占、goal pause 均不能中止 park；手动 compact 按新增规则拒绝。
-  - **CP06 recovery and isolation**：同 runtime 重连恢复入口可用；runtime 重启复位；其它会话、子代理与工作流 child 不能消费父开关。
+  - **CP06 recovery and isolation**：同 runtime 重连恢复入口可用；重启后 paused 投影保留、点恢复 → compact running→success 且原输入继续（无新增 user 消息、marker 已清）；abort 收尾/恢复后重启不再显示 paused；其它会话、子代理与工作流 child 不能消费父开关。
   - 触发判定用 `max(0, contextWindow − outputReserve − bufferTokens)`（bufferTokens 默认 13,000）；E2E 复用现有 auto-compact fixture（显式小窗口使阈值钳到 0，以足量可总结历史为触发条件），断言以触发 user input 被接纳后的 transcript 为基线，配合上游请求计数与有序事件。
 
 ### 远程链接对话（Remote Chat API）
@@ -540,20 +540,22 @@ auto compact 是系统插入的前置维护步骤，不占用户 queue。它围�
 会话级开关，让外部 agent（如手机上的 Hermes）经本机 HTTP 接口向该会话「聊天」：读取最近几条上下文、发送消息，忙时入队并可 steer 强行推送。开关渲染在 composer 工具栏的上下文用量面板（`ChatContextUsage`）内，紧跟「下次压缩上下文时暂停任务」开关下方；面板隐藏时开关随面板隐藏，API 状态不依赖面板。
 
 - **范围与所有者**：仅 Desktop 本地会话（window-scoped Local Host）；`packages/server` 托管的远程工作区会话不在本节范围（Phase 2 可复用同一协议）。enabled 是会话级内存态，挂 CLI runtime（与 `compactPauseArmed` 同层同所有者），默认关闭，runtime 重启（含 idle eviction）后复位；UI 只读投影，不另存第二份。只读子会话（subagent/workflow child）拒绝直接开启命令，与父开关无继承关系。
-- **接口**：一条会话命令 `setRemoteChat { enabled }`（经 `dispatchCommand` 派发，handler 落到 runtime）；状态经 `RemoteChatChanged` 事件/快照事实 `remoteChat: { enabled }` 下发（delta 整键替换）。enabled 变化时事件去重，HTTP 层不读第二份 enabled——鉴权与启用校验都经 host 转发后的命令/读取结果裁决，runtime 是唯一权威。
-- **HTTP 层**：Desktop main 内的轻量 HTTP 服务（plain `node:http`），监听 `0.0.0.0`（端口默认 3031，`ZCODE_REMOTE_CHAT_PORT` 可覆盖），只做鉴权、会话→Host 解析与转发，不承载任务/队列/快照等业务状态。会话→Host 经 main 的会话索引（`windowHostSessionsIndexObserver`）解析；未找到会话返回 404。main→Host 经新增 `HostMessageTypes.RemoteChatDispatch` 消息 + 回复端口，Host 内直调 `zcodeAgentService`（`sendConversationCommandV4` / `readSessionMessages`），与 renderer 共用同一条命令 admission。
-- **共享 token**：机器级一份（非每会话）：首次开启任意会话时生成（crypto 随机 32 字节十六进制），持久化于 `~/.zcode/remote-chat-token`（0600），内存缓存。所有路由要求 `Authorization: Bearer <token>`，缺失/错误返回 401；关闭某会话不作废 token。UI 在开关开启后展示 token（经 `IPlatformService.getRemoteChatToken` 读取，可复制），不把 token 写进日志、示例或提交。token 校验在 main 层完成，Host 不见 token。
-- **读取上下文**：`GET /api/remote-chat/:sessionId/context?limit=N`（默认 20，上限 200）：未启用返回 403；走 `readSessionMessages`（direction backward）取尾窗，按 `{ id, role, text, time }` 极简投影返回，不含系统段、工具细节与附件。只读，不改状态。
-- **发送消息**：`POST /api/remote-chat/:sessionId/messages { text, clientRequestId, delivery? }`：转发 `sendText`，附加 `source: { kind: "remote-api" }`（user-visible 气泡，UI 可加「远程」标识，模型与用户看到一致）。`delivery` 缺省时由 admission 裁决（空闲 `startNow`、忙 `enqueue`）；显式 `guide` 时忙入当前 turn（steer）。`clientRequestId` 映射为 commandId（`remote-chat:<clientRequestId>`），复用 CommandInbox 幂等——重复 POST 不重复入队。未启用返回 403；`compactPaused` 时返回 409（不打扰 park 等待，与 stop/抢占命令边界守卫一致）。响应回 `{ accepted, inputId, delivery }`（admission 裁决结果）。
+- **接口**：一条会话命令 `setRemoteChat { enabled }`（经 `dispatchCommand` 派发，handler 落到 runtime）；状态经 `RemoteChatChanged` 事件/快照事实 `remoteChat: { enabled, token? }` 下发（delta 整键替换）。enabled/token 变化时事件去重，HTTP 层不读第二份 enabled/token——鉴权与启用校验都经 host 转发后的 `pingRemoteChat` 结果裁决，runtime 是唯一权威。
+- **HTTP 层**：Desktop main 内的轻量 HTTP 服务（plain `node:http`），监听 `0.0.0.0`（端口默认 3031，`ZCODE_REMOTE_CHAT_PORT` 可覆盖），只做会话→Host 解析与转发，不承载任务/队列/快照等业务状态。会话→Host 经 main 广播给全部 window-scoped Local Host，首个回复者胜出；无 Host 或全部超时返回 404。main→Host 经新增 `HostMessageTypes.RemoteChatDispatch` 消息 + 回复端口，Host 内直调 `zcodeAgentService`（`sendConversationCommandV4` / `readSessionMessages`），与 renderer 共用同一条命令 admission。dispatch 入口与命令前后记日志，超时记 warn，避免无回复时无从定位。
+- **每会话 token**：「共享」指同一会话的多个远程客户端共用一把 token，不跨会话。token 与 enabled 同为 runtime 内存态（与 `compactPauseArmed` 同层同所有者）：开启时生成（crypto 随机 32 字节十六进制）、关闭即作废、runtime 重启（含 idle eviction）后随 enabled 一同复位，不落盘、不持久化。快照 `remoteChat.token` 只在 enabled 时携带，UI 直接读投影展示（可复制），不另设 IPC 取 token。HTTP 层只转发 `Authorization: Bearer <token>` 里的 presented token，校验下沉到 Host 的 `pingRemoteChat { token }`：未启用返回 403（`remoteChatDisabled`），token 不匹配返回 401（`remoteChatTokenMismatch`）；context 与 messages/steer 命令在 Host 侧均先过 ping 闸再执行。未携带 token 的 ping 只做 enabled 探测（发现端点用）。
+- **发现端点**：`GET /api/remote-chat/sessions`（无 token）：经 Host `listSessions` 枚举本 workspace 会话并逐个 enabled 探测，只返回已启用会话的 `{ sessionId, title, workspacePath }` 元数据，不含 token；未启用会话不出现。数据访问仍需该会话自己的 token。
+- **读取上下文**：`GET /api/remote-chat/:sessionId/context?limit=N`（默认 20，上限 200）：未启用返回 403、token 不匹配返回 401；走 `readSessionMessages`（direction backward）取尾窗，按 `{ id, role, text, time }` 极简投影返回，不含系统段、工具细节与附件。只读，不改状态。
+- **发送消息**：`POST /api/remote-chat/:sessionId/messages { text, clientRequestId, delivery? }`：先过 Host ping 闸（未启用 403、token 不匹配 401），再转发 `sendText`，附加 `source: { kind: "remote-api" }`（user-visible 气泡，UI 可加「远程」标识，模型与用户看到一致）。`delivery` 缺省时由 admission 裁决（空闲 `startNow`、忙 `enqueue`）；显式 `guide` 时忙入当前 turn（steer）。`clientRequestId` 映射为 commandId（`remote-chat:<clientRequestId>`），复用 CommandInbox 幂等——重复 POST 不重复入队。`compactPaused` 时返回 409（不打扰 park 等待，与 stop/抢占命令边界守卫一致）。响应回 `{ accepted, status, commandId }`。
 - **steer 强行推送**：`POST /api/remote-chat/:sessionId/queue/:queueItemId/steer`：新增命令 `steerQueuedItem { queueItemId }`——reserve 队列项后按原意图以 `requestedDelivery: "guide"` 重走 `startPromptTurn`（不 abort 当前 turn、不抢占前台执行），admission 成功后才 remove 队列项，失败回滚保留。仅限 `source.kind === "remote-api"` 的队列项；非远程项返回 422。steer 失败（当前 turn 不可 steer）时队列项原位保留，可重试。
-- **安全边界**：`0.0.0.0` 监听 + token 是唯一防线；不做 TLS/加密（局域网/隧道场景自理）；请求体上限 64 KiB；单会话不开放多 token。外部 agent 只能看到它能发送的会话（未启用的会话对 API 不可见：context 与 messages 均 403）。
+- **安全边界**：`0.0.0.0` 监听 + 每会话 token 是唯一防线；不做 TLS/加密（局域网/隧道场景自理）；请求体上限 64 KiB；单会话不开放多 token。外部 agent 只能看到发现端点列出的已启用会话，数据访问还需该会话自己的 token；未启用的会话对 API 不可见（context 与 messages 均 403）。
 - **验收**：E2E/集成最少覆盖：
-  - **RC01 默认关闭**：未启用时 GET/POST 均 403；开关开启后投影 `remoteChat.enabled=true`。
-  - **RC02 读取**：启用后 GET 返回最近 N 条且不含系统段；limit 超限钳到 200。
-  - **RC03 空闲发送**：POST 空闲会话 → 新 turn 启动、气泡带远程标识、响应 `delivery: "startNow"`。
-  - **RC04 忙时入队与 steer**：忙时 POST → 入队不抢占（响应 `delivery: "queue"`）；steer 该队列项 → 当前 turn 被引导、队列项移除；非远程项 steer 返回 422。
+  - **RC01 默认关闭**：未启用时 GET/POST 均 403；开关开启后投影 `remoteChat.enabled=true` 且携带该会话 token。
+  - **RC02 读取**：启用后 GET 返回最近 N 条且不含系统段；limit 超限钳到 200；错误/他会话 token 返回 401。
+  - **RC03 空闲发送**：POST 空闲会话 → 新 turn 启动、气泡带远程标识。
+  - **RC04 忙时入队与 steer**：忙时 POST → 入队不抢占；steer 该队列项 → 当前 turn 被引导、队列项移除；非远程项 steer 返回 422。
   - **RC05 幂等**：同一 `clientRequestId` 重复 POST 只产生一条 user 消息。
-  - **RC06 park 与关闭**：park 期间 POST 返回 409；关闭开关后 token 仍有效但该会话 403；runtime 重启 enabled 复位。
+  - **RC06 park 与关闭**：park 期间 POST 返回 409；关闭开关后 token 作废（该会话 401/403）；runtime 重启 enabled 与 token 复位。
+  - **RC07 发现**：`GET /api/remote-chat/sessions` 只列已启用会话元数据，不含 token；未启用会话不出现。
 
 ### Goal
 

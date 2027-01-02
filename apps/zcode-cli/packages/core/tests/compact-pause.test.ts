@@ -9,15 +9,19 @@ import {
   CompactPhase,
   CompactReason,
   ModelErrorCode,
+  SESSION_ENTRY_COMPACT_PAUSE,
   SessionEventType,
   createRootTraceContext,
   createSessionId,
   type CompactPauseChangedPayload,
+  type MessageWithParts,
   type Model,
   type ModelRequest,
   type ModelResult,
   type ModelStreamEvent,
+  type SessionEntryInfo,
   type SessionEvent,
+  type SessionStorePort,
 } from "@zcode/contracts";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
@@ -66,6 +70,10 @@ type CompactPauseTestInternals = {
     turnTraceContext: RootTraceContext;
     abortSignal: AbortSignal | undefined;
   }): Promise<void>;
+  restoreCompactPauseFromStore(
+    messages: readonly MessageWithParts[],
+    traceContext: RootTraceContext,
+  ): Promise<void>;
 };
 
 function internalsOf(runtime: TestRuntime): CompactPauseTestInternals {
@@ -510,5 +518,138 @@ describe("autoCompactIfNeeded park gate", () => {
       paused: false,
       parkId: 0,
     });
+  });
+});
+function createCompactPauseEntryStore() {
+  const entries: SessionEntryInfo[] = [];
+  const store = {
+    saveSessionEntry: async (input: SessionEntryInfo) => {
+      entries.push(input);
+    },
+    sessionEntries: async ({ type }: { type?: string }) =>
+      entries.filter((entry) => type === undefined || entry.type === type),
+  } as unknown as SessionStorePort;
+  return { entries, store };
+}
+
+function lastCompactPauseEntry(entries: readonly SessionEntryInfo[]) {
+  return entries.filter((entry) => entry.type === SESSION_ENTRY_COMPACT_PAUSE).at(-1);
+}
+
+describe("compact-pause durable park（重启后可恢复）", () => {
+  it("park 写持久标记，resume 与 abort 收尾清除", async () => {
+    const sessionId = createSessionId("compact-pause-durable");
+    const eventStore = createTestSessionEventStore();
+    const { entries, store } = createCompactPauseEntryStore();
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      { systemPrompt: "test" },
+      { eventStore, sessionStore: store },
+    );
+    const internals = internalsOf(runtime);
+    const traceContext = createRootTraceContext({ sessionId });
+    await runtime.setCompactPause({ enabled: true, traceContext });
+
+    const parkPromise = internals.parkForCompactPause({
+      turnTraceContext: traceContext,
+      abortSignal: undefined,
+    });
+    await waitForCompactPause(runtime, "durable park");
+    expect(lastCompactPauseEntry(entries)?.data).toEqual({ paused: true, parkId: 1 });
+
+    expect(await runtime.resumeCompactPause({ parkId: 1, traceContext })).toBe("resumed");
+    await parkPromise;
+    expect(lastCompactPauseEntry(entries)?.data).toEqual({ paused: false, parkId: 1 });
+
+    // abort 收尾同样清标记：重启后不再误报 paused。
+    await runtime.setCompactPause({ enabled: true, traceContext });
+    const controller = new AbortController();
+    const abortPark = internals
+      .parkForCompactPause({ turnTraceContext: traceContext, abortSignal: controller.signal })
+      .catch(() => undefined);
+    await waitForCompactPause(runtime, "durable abort park");
+    expect(lastCompactPauseEntry(entries)?.data).toEqual({ paused: true, parkId: 2 });
+    controller.abort(new Error("test abort"));
+    await abortPark;
+    expect(lastCompactPauseEntry(entries)?.data).toEqual({ paused: false, parkId: 2 });
+  });
+
+  it("重启读 entry 重建 paused，resume 以 skipInputRecord 续跑原输入且不新增 user 消息", async () => {
+    const sessionId = createSessionId("compact-pause-restart");
+    const eventStore = createTestSessionEventStore();
+    const { entries, store } = createCompactPauseEntryStore();
+    const traceContext = createRootTraceContext({ sessionId });
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      { systemPrompt: "test" },
+      { eventStore, sessionStore: store },
+    );
+    await runtime.setCompactPause({ enabled: true, traceContext });
+    // 模拟进程死亡：park 后不再 resolve，marker 保持 paused。
+    void internalsOf(runtime).parkForCompactPause({
+      turnTraceContext: traceContext,
+      abortSignal: undefined,
+    });
+    await waitForCompactPause(runtime, "restart park");
+    expect(lastCompactPauseEntry(entries)?.data).toEqual({ paused: true, parkId: 1 });
+
+    const messages = [
+      {
+        info: { id: "msg-user-1", sessionID: sessionId, role: "user", time: { created: 1 } },
+        parts: [{ type: "text", text: "run the long task" }],
+      },
+    ] as unknown as MessageWithParts[];
+    const restoredEventStore = createTestSessionEventStore();
+    const restored = createTestAgentRuntime(
+      sessionId,
+      { systemPrompt: "test" },
+      { eventStore: restoredEventStore, sessionStore: store },
+    );
+    await internalsOf(restored).restoreCompactPauseFromStore(messages, traceContext);
+    expect(restored.isCompactPaused()).toBe(true);
+    expect((await compactPauseEvents(restoredEventStore, sessionId)).at(-1)).toEqual({
+      armed: false,
+      paused: true,
+      parkId: 1,
+    });
+
+    const admitCalls: Array<{
+      input: string;
+      options?: Record<string, unknown>;
+    }> = [];
+    (restored as unknown as { admitPrompt: (...args: never[]) => Promise<unknown> }).admitPrompt =
+      async (input: string, _attachments: unknown, options?: Record<string, unknown>) => {
+        admitCalls.push({ input, options });
+        return { kind: "started", turnId: "turn-restored" };
+      };
+    expect(await restored.resumeCompactPause({ parkId: 99, traceContext })).toBe("stale");
+    expect(admitCalls).toHaveLength(0);
+    expect(await restored.resumeCompactPause({ parkId: 1, traceContext })).toBe("resumed");
+    expect(admitCalls).toHaveLength(1);
+    expect(admitCalls[0]?.input).toBe("run the long task");
+    expect(admitCalls[0]?.options).toMatchObject({
+      skipInputRecord: true,
+      recordedInputMessageId: "msg-user-1",
+    });
+    expect(restored.isCompactPaused()).toBe(false);
+    expect(lastCompactPauseEntry(entries)?.data).toEqual({ paused: false, parkId: 1 });
+    // 重复投递：锚点已消费，不再续跑第二次。
+    expect(await restored.resumeCompactPause({ parkId: 1, traceContext })).toBe("not_parked");
+    expect(admitCalls).toHaveLength(1);
+  });
+
+  it("entry 无 paused 或锚点缺失时恢复保持未 park", async () => {
+    const sessionId = createSessionId("compact-pause-restore-empty");
+    const eventStore = createTestSessionEventStore();
+    const { store } = createCompactPauseEntryStore();
+    const runtime = createTestAgentRuntime(
+      sessionId,
+      { systemPrompt: "test" },
+      { eventStore, sessionStore: store },
+    );
+    const traceContext = createRootTraceContext({ sessionId });
+    await internalsOf(runtime).restoreCompactPauseFromStore([], traceContext);
+    expect(runtime.isCompactPaused()).toBe(false);
+    expect(await compactPauseEvents(eventStore, sessionId)).toEqual([]);
   });
 });

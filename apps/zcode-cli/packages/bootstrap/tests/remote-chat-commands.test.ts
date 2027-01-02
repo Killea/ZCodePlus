@@ -17,6 +17,7 @@ function makeApp(overrides: Record<string, unknown> = {}) {
       setExecutionState: vi.fn().mockResolvedValue(undefined),
       isCompactPaused: vi.fn().mockReturnValue(false),
       isRemoteChatEnabled: vi.fn().mockReturnValue(false),
+      isRemoteChatTokenValid: vi.fn().mockReturnValue(true),
       setRemoteChat: vi.fn().mockResolvedValue(undefined),
       stopActiveForegroundExecution: vi.fn().mockResolvedValue(undefined),
     },
@@ -108,6 +109,27 @@ describe("v4 远程链接对话命令", () => {
         envelope("pingRemoteChat", {}),
       ),
     ).rejects.toMatchObject({ reasonCode: "remoteChatDisabled" });
+  });
+
+  it("pingRemoteChat：携带 token 时校验本会话 token，不匹配 rejected remoteChatTokenMismatch", async () => {
+    const enabledApp = makeApp();
+    enabledApp.runtime.isRemoteChatEnabled.mockReturnValue(true);
+    enabledApp.runtime.isRemoteChatTokenValid.mockReturnValue(false);
+    await expect(
+      new V4CommandExecutor(makeHost(makeRecord({ app: enabledApp }))).execute(
+        envelope("pingRemoteChat", { token: "wrong" }),
+      ),
+    ).rejects.toMatchObject({ reasonCode: "remoteChatTokenMismatch" });
+    expect(enabledApp.runtime.isRemoteChatTokenValid).toHaveBeenCalledWith("wrong");
+
+    const okApp = makeApp();
+    okApp.runtime.isRemoteChatEnabled.mockReturnValue(true);
+    okApp.runtime.isRemoteChatTokenValid.mockReturnValue(true);
+    await expect(
+      new V4CommandExecutor(makeHost(makeRecord({ app: okApp }))).execute(
+        envelope("pingRemoteChat", { token: "right" }),
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it("sendText remote-api 守卫：未开启在副作用前拒绝", async () => {

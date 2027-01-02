@@ -226,8 +226,17 @@ export interface AgentRuntimeInternal
   compactPauseResume?: (() => void) | undefined;
   /** park 标识：单调递增，park 闸装 resolver 时 +1；resume 回声它防 stale（迟到的 resume 不释放后续 park）。 */
   compactPauseParkId: number;
+  /** 重启恢复的 park 锚点（runtime/compact_pause entry 重建）：无 live resolver 时存在，
+   *  resume 以 skipInputRecord 续跑原输入；与 compactPauseResume 互斥。 */
+  compactPauseRestored?: {
+    inputId?: string;
+    inputText: string;
+    messageId: MessageId;
+  };
   /** 「远程链接对话」开关；会话内存态，默认关闭，重启复位。 */
   remoteChatEnabled: boolean;
+  /** 「远程链接对话」每会话 token：与 enabled 同生命周期，开启生成、关闭作废。 */
+  remoteChatToken?: string;
   runtimeCommandQueue: RuntimeCommandQueue;
   runtimeCommandDrainActive: boolean;
   activeForegroundExecution?: ActiveForegroundExecutionState;

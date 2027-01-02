@@ -919,6 +919,8 @@ export const SESSION_ENTRY_DYNAMIC_WORKFLOW_ACTIVATION =
 export const SESSION_ENTRY_SESSION_FEATURES = "runtime/session_features" as const;
 /** 主会话发出的 system 与它对应的模型；不含工具定义（docs/design/v2/loop/prompt-snapshot.md）。 */
 export const SESSION_ENTRY_PROMPT_SNAPSHOT = "runtime/prompt_snapshot" as const;
+/** 「下次压缩上下文时暂停任务」park 的持久标记：park 写、resume/abort 清；进程死亡保留（docs/conversation-product-protocol.md）。 */
+export const SESSION_ENTRY_COMPACT_PAUSE = "runtime/compact_pause" as const;
 
 export const SESSION_ENTRY_TYPES = [
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
@@ -931,6 +933,7 @@ export const SESSION_ENTRY_TYPES = [
   SESSION_ENTRY_DYNAMIC_WORKFLOW_ACTIVATION,
   SESSION_ENTRY_SESSION_FEATURES,
   SESSION_ENTRY_PROMPT_SNAPSHOT,
+  SESSION_ENTRY_COMPACT_PAUSE,
 ] as const;
 
 export type SessionEntryType = (typeof SESSION_ENTRY_TYPES)[number];

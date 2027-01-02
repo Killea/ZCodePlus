@@ -382,8 +382,9 @@ export const commandPayloadSchemas = {
   // 「远程链接对话」开关（会话级，内存态，默认关闭）：enabled=false 解除。远程 HTTP API
   // 仅在 enabled 时接受 context/messages/steer；同 setCompactPause 幂等豁免 CAS。
   setRemoteChat: z.object({ enabled: z.boolean() }),
-  // 无副作用启用探测：enabled 时 accepted，否则 rejected(remoteChatDisabled)。context 读取前校验。
-  pingRemoteChat: z.object({}),
+  // 无副作用启用探测：enabled 且（token 缺席或匹配）时 accepted；未启用 rejected(remoteChatDisabled)，
+  // token 不匹配 rejected(remoteChatTokenMismatch)。context/messages/steer 前校验，发现端点用无 token 探测。
+  pingRemoteChat: z.object({ token: z.string().optional() }),
   cancelBackgroundWork: z.object({ workId: z.string() }),
   // cancel & resume：恢复一个已取消 / 被进程死亡
   // 打断的 dwf run。workId ≡ runId（与 cancelBackgroundWork 同一个身份等式）；`name` 可选，

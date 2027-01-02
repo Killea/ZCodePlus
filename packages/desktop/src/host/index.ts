@@ -3441,11 +3441,64 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
     };
     const zcodeAgentService = activeServices?.getOptional(IZCodeAgentService);
     if (!zcodeAgentService || !localWorkspaceTarget) {
+      logger.warn("[remote-chat] dispatch without agent service / local target", {
+        action: msg.action,
+        sessionId: "sessionId" in msg ? msg.sessionId : undefined,
+      });
       reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: "host_not_ready" });
       return;
     }
+    // ping 闸：启用+token 裁决在 runtime（唯一权威）；失败回 error=reasonCode，HTTP 层映射状态码。
+    const workspaceTarget = localWorkspaceTarget;
+    const pingRemoteChat = async (sessionId: string, token?: string) => {
+      const ping = await zcodeAgentService.sendConversationCommandV4({
+        ...workspaceTarget,
+        envelope: {
+          commandId: `remote-chat-ping:${msg.requestId}:${sessionId}`,
+          clientId: "remote-chat",
+          sessionId,
+          type: "pingRemoteChat",
+          payload: token ? { token } : {},
+          issuedAt: Date.now(),
+        },
+      });
+      return ping.status === "accepted" ? undefined : (ping.reasonCode ?? "remoteChatDisabled");
+    };
     try {
+      if (msg.action === "list") {
+        // 发现端点：枚举本 workspace 会话并逐个 enabled 探测（无 token），只回元数据。
+        const sessions = await zcodeAgentService.listSessions({
+          ...localWorkspaceTarget,
+          limit: 50,
+        });
+        const enabled: { sessionId: string; title: string; workspacePath: string }[] = [];
+        for (const session of sessions) {
+          try {
+            if ((await pingRemoteChat(session.sessionId)) === undefined) {
+              enabled.push({
+                sessionId: session.sessionId,
+                title: session.title,
+                workspacePath: session.workspace?.workspacePath ?? localWorkspaceTarget.workspacePath,
+              });
+            }
+          } catch {
+            // 未加载/已驱逐的会话 ping 抛错即视为未启用。
+          }
+        }
+        reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: true, sessions: enabled });
+        return;
+      }
+      logger.info("[remote-chat] dispatch", {
+        action: msg.action,
+        sessionId: msg.sessionId,
+        command: msg.action === "command" ? msg.command : undefined,
+      });
       if (msg.action === "command") {
+        const gateError = await pingRemoteChat(msg.sessionId, msg.token);
+        if (gateError !== undefined) {
+          reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: gateError });
+          return;
+        }
         const ack = await zcodeAgentService.sendConversationCommandV4({
           ...localWorkspaceTarget,
           envelope: {
@@ -3459,19 +3512,9 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
         });
         reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: true, ack });
       } else {
-        const ping = await zcodeAgentService.sendConversationCommandV4({
-          ...localWorkspaceTarget,
-          envelope: {
-            commandId: `remote-chat-ping:${msg.requestId}`,
-            clientId: "remote-chat",
-            sessionId: msg.sessionId,
-            type: "pingRemoteChat",
-            payload: {},
-            issuedAt: Date.now(),
-          },
-        });
-        if (ping.status !== "accepted") {
-          reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: ping.reasonCode ?? "remoteChatDisabled" });
+        const gateError = await pingRemoteChat(msg.sessionId, msg.token);
+        if (gateError !== undefined) {
+          reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: false, error: gateError });
           return;
         }
         const messages = await zcodeAgentService.readSessionMessages({
@@ -3483,6 +3526,11 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
         reply({ type: HostResponseTypes.RemoteChatDispatchResult, requestId: msg.requestId, ok: true, messages });
       }
     } catch (error) {
+      logger.warn("[remote-chat] dispatch failed", {
+        action: msg.action,
+        sessionId: "sessionId" in msg ? msg.sessionId : undefined,
+        error: error instanceof Error ? error.message : String(error),
+      });
       reply({
         type: HostResponseTypes.RemoteChatDispatchResult,
         requestId: msg.requestId,

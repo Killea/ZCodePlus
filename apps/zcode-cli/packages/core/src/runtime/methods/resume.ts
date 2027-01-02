@@ -256,6 +256,8 @@ export async function resumeFromStore(
   await restoreSessionFeaturesOnResume.call(this, messages, traceContext);
 
   await restorePermissionGrantMarker(this, traceContext);
+  // park 的 paused 是持久权威（runtime/compact_pause）：进程死亡后重建 paused 投影与续跑锚点。
+  await this.restoreCompactPauseFromStore(activeMessages, traceContext);
 
   this.mainTurnCacheHitAggregate = mainTurnCacheHitAggregateFromMessages({
     activeMessages,

@@ -303,8 +303,6 @@ contextBridge.exposeInMainWorld("zcode", {
       preinstalledToolsCommandSchema.parse(command),
     );
   },
-  getRemoteChatToken: async (): Promise<string> =>
-    String(await ipcRenderer.invoke(PlatformChannels.GetRemoteChatToken)),
   getPreinstalledToolsState: async (): Promise<PreinstalledToolsState> =>
     preinstalledToolsStateSchema.parse(
       await ipcRenderer.invoke(PlatformChannels.GetPreinstalledToolsState),

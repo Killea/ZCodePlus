@@ -2165,11 +2165,7 @@ exceptions:
   - id: remote-chat-http-server
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/remoteChatHttp.ts]
-    reason: 远程链接对话 HTTP 层（plain node:http，只做鉴权与转发，不承载业务状态）；dispatch 可注入，接管整个 desktop 包不在本次范围内。
-  - id: remote-chat-token
-    rule: unmanaged-new-file
-    paths: [packages/desktop/src/main/remoteChatToken.ts]
-    reason: 远程链接对话机器级共享 token 的生成/持久化/缓存（~/.zcode/remote-chat-token）；纯文件与 crypto 逻辑，无业务状态。
+    reason: 远程链接对话 HTTP 层（plain node:http，只做会话→Host 转发，token 校验下沉 Host ping 闸，不承载业务状态）；dispatch 可注入，接管整个 desktop 包不在本次范围内。
   - id: prompt-suffix-helper
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/core/src/runtime/helpers/prompt-suffix.ts]

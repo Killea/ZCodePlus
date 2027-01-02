@@ -122,7 +122,6 @@ import {
   type RemoteChatDispatchRequest,
   type RemoteChatDispatchResult,
 } from "./remoteChatHttp.js";
-import { getRemoteChatToken } from "./remoteChatToken.js";
 import { createDesktopTelemetryFetch } from "./desktopTelemetryFetch.js";
 import {
   acknowledgePostUpdateReleaseNotes,
@@ -1425,16 +1424,28 @@ async function dispatchRemoteChat(request: RemoteChatDispatchRequest): Promise<R
       }
       resolve(result);
     };
-    const timer = setTimeout(() => settle({ ok: false, error: "session_not_found" }), 15000);
+    const timer = setTimeout(() => {
+      logger.warn("[remote-chat] dispatch timeout (no host replied)", {
+        action: request.action,
+        sessionId: "sessionId" in request ? request.sessionId : undefined,
+      });
+      settle({ ok: false, error: "session_not_found" });
+    }, 15000);
     for (const host of hosts) {
       const { port1, port2 } = new MessageChannelMain();
       ports.push(port1);
       port1.once("message", ({ data }) => {
-        const result = data as { type?: string; requestId?: string; ok?: boolean; ack?: RemoteChatDispatchResult["ack"]; messages?: RemoteChatDispatchResult["messages"]; error?: string };
+        const result = data as { type?: string; requestId?: string; ok?: boolean; ack?: RemoteChatDispatchResult["ack"]; messages?: RemoteChatDispatchResult["messages"]; sessions?: RemoteChatDispatchResult["sessions"]; error?: string };
         if (result.type !== HostResponseTypes.RemoteChatDispatchResult || result.requestId !== requestId) {
           return;
         }
-        settle({ ok: result.ok === true, ack: result.ack, messages: result.messages, error: result.error });
+        settle({
+          ok: result.ok === true,
+          ack: result.ack,
+          messages: result.messages,
+          sessions: result.sessions,
+          error: result.error,
+        });
       });
       try {
         host.postMessage(
@@ -1450,7 +1461,6 @@ async function dispatchRemoteChat(request: RemoteChatDispatchRequest): Promise<R
 }
 
 const remoteChatHttp = createRemoteChatHttpServer({
-  getToken: getRemoteChatToken,
   dispatch: dispatchRemoteChat,
   logger,
 });

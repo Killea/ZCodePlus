@@ -48,11 +48,21 @@ describe("远程链接对话投影", () => {
   it("开启/关闭：事实投影，重复投递去重不产 delta", () => {
     const log = new EventLog();
     log.push(SessionEventType.SessionCreated, created());
-    const enabled = log.push(SessionEventType.RemoteChatChanged, { enabled: true });
+    const enabled = log.push(SessionEventType.RemoteChatChanged, {
+      enabled: true,
+      token: "tok-1",
+    });
     const projection = project(log.events);
-    expect(projection.getSnapshot().remoteChat).toEqual({ enabled: true });
+    expect(projection.getSnapshot().remoteChat).toEqual({ enabled: true, token: "tok-1" });
     // 同值重复事件不产 delta（applyEvent 返回空数组）。
     expect(projection.applyEvent(enabled)).toEqual([]);
+    // token 变化（重新开启换 token）应产 delta。
+    const renewed = log.push(SessionEventType.RemoteChatChanged, {
+      enabled: true,
+      token: "tok-2",
+    });
+    expect(projection.applyEvent(renewed)).toHaveLength(1);
+    expect(projection.getSnapshot().remoteChat).toEqual({ enabled: true, token: "tok-2" });
     projection.applyEvent(log.push(SessionEventType.RemoteChatChanged, { enabled: false }));
     expect(projection.getSnapshot().remoteChat).toEqual({ enabled: false });
   });

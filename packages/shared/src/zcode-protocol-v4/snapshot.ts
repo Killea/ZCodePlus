@@ -496,8 +496,10 @@ export type CompactPauseState = z.infer<typeof compactPauseStateSchema>;
 
 // 「远程链接对话」（docs/conversation-product-protocol.md）：会话级开关，CLI runtime 内存态的
 // 投影副本；enabled=false 时远程 HTTP API 对该会话不可见（context/messages/steer 均 403）。
+// token 每会话一把、仅 enabled 时携带，只解锁本会话；关闭即作废。
 export const remoteChatStateSchema = z.object({
   enabled: z.boolean(),
+  token: z.string().optional(),
 });
 export type RemoteChatState = z.infer<typeof remoteChatStateSchema>;
 

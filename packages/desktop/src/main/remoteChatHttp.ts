@@ -5,8 +5,8 @@ import type { ZCodeMessageWithParts } from "@zcode/shared";
 
 /**
  * 远程链接对话 HTTP 层（docs/conversation-product-protocol.md「远程链接对话」）。
- * 只做鉴权、会话→Host 解析与转发：Main 不承载任务/队列/快照等业务状态，enabled
- * 唯一权威在 CLI runtime（经 dispatch 的命令/读取结果裁决）。
+ * 只做会话→Host 解析与转发：Main 不承载任务/队列/快照等业务状态，enabled 与每会话
+ * token 的唯一权威在 CLI runtime（经 dispatch 的 pingRemoteChat 结果裁决）。
  */
 export type RemoteChatDispatchRequest =
   | {
@@ -15,20 +15,29 @@ export type RemoteChatDispatchRequest =
       command: string;
       commandId: string;
       payload?: Record<string, unknown>;
+      /** presented token（Host ping 闸校验；缺席则只做 enabled 探测）。 */
+      token?: string;
     }
-  | { action: "context"; sessionId: string; limit: number };
+  | { action: "context"; sessionId: string; limit: number; token?: string }
+  | { action: "list" };
+
+export interface RemoteChatSessionInfo {
+  sessionId: string;
+  title: string;
+  workspacePath: string;
+}
 
 export interface RemoteChatDispatchResult {
   ok: boolean;
   ack?: CommandAck;
   messages?: ZCodeMessageWithParts[];
+  sessions?: RemoteChatSessionInfo[];
   error?: string;
 }
 
 export interface RemoteChatHttpOptions {
   /** 默认 3031；ZCODE_REMOTE_CHAT_PORT 可覆盖。0 = 系统分配。 */
   port?: number;
-  getToken: () => Promise<string>;
   dispatch: (request: RemoteChatDispatchRequest) => Promise<RemoteChatDispatchResult>;
   logger?: { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void };
 }
@@ -78,6 +87,20 @@ export function projectRemoteChatMessage(message: ZCodeMessageWithParts): {
   };
 }
 
+/** 数据路由的 token：缺失返回 undefined（调用方回 401），Host ping 闸再裁决匹配。 */
+function presentedToken(req: IncomingMessage): string | undefined {
+  const auth = req.headers.authorization ?? "";
+  return auth.startsWith("Bearer ") && auth.slice(7).trim() ? auth.slice(7).trim() : undefined;
+}
+
+/** Host ping 闸的 error → HTTP 状态：未启用 403、token 不匹配 401、未知会话 404。 */
+function pingGateStatus(error: string | undefined): number | undefined {
+  if (error === "remoteChatDisabled") return 403;
+  if (error === "remoteChatTokenMismatch") return 401;
+  if (error === "session_not_found") return 404;
+  return undefined;
+}
+
 export function createRemoteChatHttpServer(options: RemoteChatHttpOptions) {
   const logger = options.logger;
   const server: Server = createServer(async (req, res) => {
@@ -93,16 +116,28 @@ export function createRemoteChatHttpServer(options: RemoteChatHttpOptions) {
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const path = url.pathname;
+    const listMatch = path === "/api/remote-chat/sessions";
     const contextMatch = /^\/api\/remote-chat\/([^/]+)\/context$/.exec(path);
     const messagesMatch = /^\/api\/remote-chat\/([^/]+)\/messages$/.exec(path);
     const steerMatch = /^\/api\/remote-chat\/([^/]+)\/queue\/([^/]+)\/steer$/.exec(path);
-    if (!contextMatch && !messagesMatch && !steerMatch) {
+    if (!listMatch && !contextMatch && !messagesMatch && !steerMatch) {
       sendJson(res, 404, { error: "not_found" });
       return;
     }
-    const expected = await options.getToken();
-    const auth = req.headers.authorization ?? "";
-    if (auth !== `Bearer ${expected}`) {
+
+    if (listMatch && req.method === "GET") {
+      const result = await options.dispatch({ action: "list" });
+      if (!result.ok) {
+        sendJson(res, 502, { error: result.error ?? "dispatch_failed" });
+        return;
+      }
+      sendJson(res, 200, { sessions: result.sessions ?? [] });
+      return;
+    }
+
+    // 数据路由：token 必带（缺失直接 401），匹配与启用由 Host ping 闸裁决。
+    const token = presentedToken(req);
+    if (!token) {
       sendJson(res, 401, { error: "unauthorized" });
       return;
     }
@@ -114,13 +149,21 @@ export function createRemoteChatHttpServer(options: RemoteChatHttpOptions) {
         Number.isFinite(rawLimit) && rawLimit > 0
           ? Math.min(Math.floor(rawLimit), MAX_LIMIT)
           : DEFAULT_LIMIT;
-      const result = await options.dispatch({ action: "context", sessionId, limit });
+      const result = await options.dispatch({ action: "context", sessionId, limit, token });
       if (!result.ok) {
-        if (result.error === "remoteChatDisabled")
-          sendJson(res, 403, { error: "remote_chat_disabled" });
-        else if (result.error === "session_not_found")
-          sendJson(res, 404, { error: "session_not_found" });
-        else sendJson(res, 502, { error: result.error ?? "dispatch_failed" });
+        const status = pingGateStatus(result.error);
+        if (status !== undefined) {
+          sendJson(res, status, {
+            error:
+              result.error === "remoteChatDisabled"
+                ? "remote_chat_disabled"
+                : result.error === "remoteChatTokenMismatch"
+                  ? "unauthorized"
+                  : result.error,
+          });
+          return;
+        }
+        sendJson(res, 502, { error: result.error ?? "dispatch_failed" });
         return;
       }
       const messages = (result.messages ?? [])
@@ -156,6 +199,7 @@ export function createRemoteChatHttpServer(options: RemoteChatHttpOptions) {
         sessionId,
         command: "sendText",
         commandId: `remote-chat:${clientRequestId}`,
+        token,
         payload: {
           text,
           source: { kind: "remote-api" },
@@ -163,9 +207,19 @@ export function createRemoteChatHttpServer(options: RemoteChatHttpOptions) {
         },
       });
       if (!result.ok) {
-        if (result.error === "session_not_found")
-          sendJson(res, 404, { error: "session_not_found" });
-        else sendJson(res, 502, { error: result.error ?? "dispatch_failed" });
+        const status = pingGateStatus(result.error);
+        if (status !== undefined) {
+          sendJson(res, status, {
+            error:
+              result.error === "remoteChatDisabled"
+                ? "remote_chat_disabled"
+                : result.error === "remoteChatTokenMismatch"
+                  ? "unauthorized"
+                  : result.error,
+          });
+          return;
+        }
+        sendJson(res, 502, { error: result.error ?? "dispatch_failed" });
         return;
       }
       const ack = result.ack;
@@ -192,12 +246,23 @@ export function createRemoteChatHttpServer(options: RemoteChatHttpOptions) {
         sessionId,
         command: "steerQueuedItem",
         commandId: `remote-chat-steer:${randomUUID()}`,
+        token,
         payload: { queueItemId },
       });
       if (!result.ok) {
-        if (result.error === "session_not_found")
-          sendJson(res, 404, { error: "session_not_found" });
-        else sendJson(res, 502, { error: result.error ?? "dispatch_failed" });
+        const status = pingGateStatus(result.error);
+        if (status !== undefined) {
+          sendJson(res, status, {
+            error:
+              result.error === "remoteChatDisabled"
+                ? "remote_chat_disabled"
+                : result.error === "remoteChatTokenMismatch"
+                  ? "unauthorized"
+                  : result.error,
+          });
+          return;
+        }
+        sendJson(res, 502, { error: result.error ?? "dispatch_failed" });
         return;
       }
       const ack = result.ack;

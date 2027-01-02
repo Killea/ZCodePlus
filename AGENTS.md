@@ -93,6 +93,11 @@ App 业务单测已退役，不新增或恢复 App 业务单测 test/spec 或 `c
   再编译。**不允许有任何代码未推 GitHub 就参与编译**——三机的应用必须始终对应 GitHub 上
   可追溯的 commit。执行前自查：`git status --porcelain` 为空，且
   `git fetch origin && git merge-base --is-ancestor HEAD origin/main` 成立。
+- **更新本地安装禁止关闭 ZCode，重启须先确认**：`pnpm --dir apps/zcode-cli build`、
+  desktop `build`、electron-builder 打包与 rsync 同步均不要求关闭运行中的 Preview，
+  可直接执行；CLI 改动经软链即时生效、desktop 改动进入 dist-next2 后同样**需重启才生效**。
+  **关闭/重启当前运行的 ZCode（pkill、kill 主进程等）前必须先向用户确认**，不要自行
+  杀进程重启——用户可能正用当前实例工作，确认后再执行。
 - 桌面快捷方式 `~/Desktop/ZCode Preview.desktop` 直接指向解包二进制：
   `packages/desktop/dist-next2/linux-unpacked/zcode-preview --no-sandbox`，不走 AppImage。
   注意 electron-builder 的输出目录固定是 `dist/`（含 `dist/linux-unpacked`），

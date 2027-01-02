@@ -71,6 +71,15 @@ export class V4RemoteChatDisabledError extends Error {
   }
 }
 
+/** 远程链接对话 token 不匹配本会话：ping 闸拒绝（HTTP 层映射 401）。 */
+export class V4RemoteChatTokenMismatchError extends Error {
+  readonly reasonCode = "remoteChatTokenMismatch";
+  constructor(sessionId: string) {
+    super(`v4 remote-chat token mismatch for session: ${sessionId}`);
+    this.name = "V4RemoteChatTokenMismatchError";
+  }
+}
+
 /** 远程发送与 park 冲突：park 期间远程消息不打扰等待（HTTP 层映射 409）。 */
 export class V4RemoteChatCompactPausedError extends Error {
   readonly reasonCode = "remoteChatCompactPaused";

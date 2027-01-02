@@ -291,6 +291,13 @@ export class AgentRuntime {
   private compactPauseArmed = false;
   private compactPauseResume?: () => void;
   private compactPauseParkId = 0;
+  // 重启恢复的 park 锚点：entry 存在但本进程无 live resolver 时装上，resume 据此
+  // 以 skipInputRecord 续跑原输入；resume/abort 收尾时清除，与 compactPauseResume 互斥。
+  private compactPauseRestored?: {
+    inputId?: string;
+    inputText: string;
+    messageId: MessageId;
+  };
   // 「远程链接对话」开关；会话内存态，默认关闭，重启复位。与 compactPauseArmed 同层同所有者。
   private remoteChatEnabled = false;
   private runtimeCommandQueue: RuntimeCommandQueue;
@@ -796,10 +803,17 @@ export interface AgentRuntime {
   ): Promise<import("./methods/compact-pause.js").ResumeCompactPauseResult>;
   /** 命令边界 compactPaused 守卫的权威事实：当前是否处于 park。 */
   isCompactPaused(): boolean;
+  /** resumeFromStore 尾部：读 runtime/compact_pause entry 重建 paused 与续跑锚点。 */
+  restoreCompactPauseFromStore(
+    messages: readonly import("@zcode/contracts").MessageWithParts[],
+    traceContext: TraceContext,
+  ): Promise<void>;
   /** v4 setRemoteChat：「远程链接对话」开关（会话级，内存态，默认关闭）。 */
   setRemoteChat(options: { enabled: boolean; traceContext: TraceContext }): Promise<void>;
   /** 命令边界守卫的权威事实：远程 HTTP API 是否可达本会话。 */
   isRemoteChatEnabled(): boolean;
+  /** pingRemoteChat 的 token 裁决：缺席只做 enabled 探测，携带须匹配本会话 token。 */
+  isRemoteChatTokenValid(token: string | undefined): boolean;
   /** v4 switchModelConfig：模型选型变化后补发 ModelSelected（config/marker 投影）。 */
   emitModelSelected(options: {
     modelSelection: ModelSelection;

@@ -5143,9 +5143,17 @@ export class ProductProjection {
 
   // 「远程链接对话」：RemoteChatChanged → remoteChat 事实（整键替换，去重后单 delta）。
   private onRemoteChatChanged(event: SessionEvent): ConversationDelta[] {
-    const payload = event.payload as { enabled?: boolean };
-    const next: RemoteChatState = { enabled: payload.enabled === true };
-    if (this.snapshot.remoteChat?.enabled === next.enabled) {
+    const payload = event.payload as { enabled?: boolean; token?: string };
+    const next: RemoteChatState = {
+      enabled: payload.enabled === true,
+      ...(payload.enabled === true && typeof payload.token === "string"
+        ? { token: payload.token }
+        : {}),
+    };
+    if (
+      this.snapshot.remoteChat?.enabled === next.enabled &&
+      this.snapshot.remoteChat?.token === next.token
+    ) {
       return [];
     }
     return [{ op: "state.updated", patch: { remoteChat: next } }];

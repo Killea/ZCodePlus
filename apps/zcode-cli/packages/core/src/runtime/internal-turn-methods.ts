@@ -194,6 +194,11 @@ export interface AgentRuntimeTurnMethods {
     turnTraceContext: TraceContext;
     abortSignal: AbortSignal | undefined;
   }): Promise<void>;
+  /** resumeFromStore 尾部：读 runtime/compact_pause entry 重建 paused 与续跑锚点。 */
+  restoreCompactPauseFromStore(
+    messages: readonly MessageWithParts[],
+    traceContext: TraceContext,
+  ): Promise<void>;
   microcompactIfNeeded(
     turnTraceContext: TraceContext,
     events: SessionEvent[],

@@ -242,8 +242,6 @@ export const PlatformChannels = {
   PluginSandboxConsumeUserGesture: "zcode:plugin-sandbox-consume-user-gesture",
   /** renderer → main：查询自身 webContents id，作为沙箱登记的 owner */
   PluginSandboxOwnerWebContentsId: "zcode:plugin-sandbox-owner-web-contents-id",
-  /** Renderer → Main：读取远程链接对话的机器级共享 token（展示/复制用）。 */
-  GetRemoteChatToken: "zcode:remote-chat:get-token",
   /** 打开系统目录选择框 */
   SelectDirectory: "zcode:select-directory",
   /** Renderer → Main：登记并执行数据目录迁移。 */

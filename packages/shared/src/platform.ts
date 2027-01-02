@@ -845,8 +845,6 @@ export type CuaOsSupport =
  * 业务服务（文件、终端、凭据等）走 IServiceAccessor 的 RPC 通道。
  */
 export interface IPlatformService {
-  /** 远程链接对话的机器级共享 token（Desktop only；Web 无此能力）。 */
-  getRemoteChatToken?(): Promise<string>;
   getPreinstalledToolsState?(): Promise<PreinstalledToolsState>;
   executePreinstalledToolsCommand?(command: PreinstalledToolsCommand): Promise<void>;
   onPreinstalledToolsState?(callback: (state: PreinstalledToolsState) => void): () => void;

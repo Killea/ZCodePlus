@@ -1,5 +1,5 @@
-// 远程链接对话 HTTP 层（src/main/remoteChatHttp.ts）回归：鉴权、context 投影、
-// messages/steer 的 ack→HTTP 映射、clientRequestId 幂等键。纯 node:http，dispatch 可注入。
+// 远程链接对话 HTTP 层（src/main/remoteChatHttp.ts）回归：每会话 token 转发、context 投影、
+// messages/steer 的 ack→HTTP 映射、clientRequestId 幂等键、发现端点。纯 node:http，dispatch 可注入。
 // pnpm --filter @zcode/desktop test:remote-chat-http
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -11,16 +11,12 @@ import {
 } from "../src/main/remoteChatHttp.js";
 import type { ZCodeMessageWithParts } from "@zcode/shared";
 
-const TOKEN = "test-token";
+const TOKEN = "session-token";
 
 async function startServer(
   dispatch: (r: RemoteChatDispatchRequest) => Promise<RemoteChatDispatchResult>,
 ) {
-  const server = createRemoteChatHttpServer({
-    port: 0,
-    getToken: async () => TOKEN,
-    dispatch,
-  });
+  const server = createRemoteChatHttpServer({ port: 0, dispatch });
   const port = await server.start();
   return { server, base: `http://127.0.0.1:${port}` };
 }
@@ -44,15 +40,19 @@ function sampleMessage(
   };
 }
 
-test("context: 鉴权、投影与空文本过滤", async () => {
-  const { server, base } = await startServer(async () => ({
-    ok: true,
-    messages: [
-      sampleMessage("m1", "user", "hello"),
-      sampleMessage("m2", "assistant", ""),
-      sampleMessage("m3", "assistant", "world"),
-    ],
-  }));
+test("context: token 转发、投影与空文本过滤", async () => {
+  let seenToken: string | undefined;
+  const { server, base } = await startServer(async (req) => {
+    if (req.action === "context") seenToken = req.token;
+    return {
+      ok: true,
+      messages: [
+        sampleMessage("m1", "user", "hello"),
+        sampleMessage("m2", "assistant", ""),
+        sampleMessage("m3", "assistant", "world"),
+      ],
+    };
+  });
   try {
     const noAuth = await fetch(`${base}/api/remote-chat/s1/context`);
     assert.equal(noAuth.status, 401);
@@ -60,6 +60,7 @@ test("context: 鉴权、投影与空文本过滤", async () => {
       headers: { authorization: `Bearer ${TOKEN}` },
     });
     assert.equal(res.status, 200);
+    assert.equal(seenToken, TOKEN);
     const body = await res.json();
     assert.deepEqual(body.messages, [
       { id: "m1", role: "user", text: "hello", time: 1_700_000_000_000 },
@@ -70,12 +71,12 @@ test("context: 鉴权、投影与空文本过滤", async () => {
   }
 });
 
-test("context: 未启用 403，limit 钳到 200", async () => {
+test("context: 未启用 403、token 不匹配 401，limit 钳到 200", async () => {
   let seenLimit = 0;
   const { server, base } = await startServer(async (req) => {
     if (req.action === "context") {
       seenLimit = req.limit;
-      return { ok: false, error: "remoteChatDisabled" };
+      return { ok: false, error: req.token === TOKEN ? "remoteChatDisabled" : "remoteChatTokenMismatch" };
     }
     return { ok: false, error: "unexpected" };
   });
@@ -85,6 +86,31 @@ test("context: 未启用 403，limit 钳到 200", async () => {
     });
     assert.equal(res.status, 403);
     assert.equal(seenLimit, 200);
+    const wrong = await fetch(`${base}/api/remote-chat/s1/context`, {
+      headers: { authorization: "Bearer other-session-token" },
+    });
+    assert.equal(wrong.status, 401);
+  } finally {
+    await server.close();
+  }
+});
+
+test("sessions: 发现端点无 token 返回已启用会话元数据", async () => {
+  const { server, base } = await startServer(async (req) => {
+    if (req.action === "list") {
+      return {
+        ok: true,
+        sessions: [{ sessionId: "s1", title: "demo", workspacePath: "/w" }],
+      };
+    }
+    return { ok: false, error: "unexpected" };
+  });
+  try {
+    const res = await fetch(`${base}/api/remote-chat/sessions`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      sessions: [{ sessionId: "s1", title: "demo", workspacePath: "/w" }],
+    });
   } finally {
     await server.close();
   }
@@ -114,8 +140,15 @@ test("messages: 幂等键与 source 转发，ack 映射 200/403/409/400", async 
     if (dispatched.action === "command") {
       assert.equal(dispatched.command, "sendText");
       assert.equal(dispatched.commandId, "remote-chat:rid-1");
+      assert.equal(dispatched.token, TOKEN);
       assert.deepEqual(dispatched.payload?.source, { kind: "remote-api" });
     }
+
+    // Host ping 闸拒绝：未启用 403 / token 不匹配 401（ok:false 路径）。
+    nextAck = { ok: false, error: "remoteChatDisabled" };
+    assert.equal((await post({ text: "hi", clientRequestId: "rid-g1" })).status, 403);
+    nextAck = { ok: false, error: "remoteChatTokenMismatch" };
+    assert.equal((await post({ text: "hi", clientRequestId: "rid-g2" })).status, 401);
 
     nextAck = {
       ok: true,

@@ -11,7 +11,7 @@ import { startPromptTurn, turnBackgroundAttributionOf } from "../prompt-turn.js"
 import { requireRecord } from "../record-access.js";
 import type { V4CommandCoreHost } from "../types.js";
 import { V4GoalCompactRejectedError } from "./goal-compact.js";
-import { V4RemoteChatDisabledError } from "./session-flow.js";
+import { V4RemoteChatDisabledError, V4RemoteChatTokenMismatchError } from "./session-flow.js";
 import {
   V4QueueItemReservedError,
   V4QueueItemTextUnavailableError,
@@ -117,7 +117,7 @@ async function steerQueuedItem(
   }
 }
 
-/** pingRemoteChat：无副作用启用探测，未开启即拒绝（context 读取前校验）。 */
+/** pingRemoteChat：无副作用启用+token 探测，未开启即拒绝；携带 token 时须匹配本会话（context/messages/steer 前校验）。 */
 async function pingRemoteChat(
   host: V4CommandCoreHost,
   envelope: CommandEnvelope,
@@ -125,6 +125,10 @@ async function pingRemoteChat(
   const record = requireRecord(host, envelope.sessionId);
   if (!record.app.runtime?.isRemoteChatEnabled?.()) {
     throw new V4RemoteChatDisabledError(record.app.sessionId);
+  }
+  const token = (envelope.payload as CommandPayloadMap["pingRemoteChat"] | undefined)?.token;
+  if (!record.app.runtime?.isRemoteChatTokenValid?.(token)) {
+    throw new V4RemoteChatTokenMismatchError(record.app.sessionId);
   }
   return undefined;
 }

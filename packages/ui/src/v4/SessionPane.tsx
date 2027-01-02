@@ -5659,24 +5659,9 @@ export function SessionPane({
     [dispatchCommand, sessionId],
   );
 
-  // 远程链接对话开启后读取机器级共享 token 展示（Web 无此能力时不显示）。
-  const [remoteChatToken, setRemoteChatToken] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    if (snapshot?.remoteChat?.enabled !== true) {
-      setRemoteChatToken(undefined);
-      return;
-    }
-    let cancelled = false;
-    void platform
-      ?.getRemoteChatToken?.()
-      .then((token) => {
-        if (!cancelled) setRemoteChatToken(token);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [platform, snapshot?.remoteChat?.enabled]);
+  // 远程链接对话 token 直接读快照投影（每会话一把，仅 enabled 时携带），不另设 IPC。
+  const remoteChatToken =
+    snapshot?.remoteChat?.enabled === true ? snapshot.remoteChat.token : undefined;
 
   // park 恢复：回声投影 compactPause.parkId（stale-resume 防护）；旁路命令不进 runtime 队列，
   // 恢复后走现有 autoCompactIfNeeded → compactActiveConversation → turn loop 延续路径。

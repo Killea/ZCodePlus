@@ -650,6 +650,8 @@ export interface CompactPauseChangedPayload {
 export interface RemoteChatChangedPayload {
   /** 远程链接对话开关态；关闭时远程 HTTP API 对该会话不可见。 */
   enabled: boolean;
+  /** 每会话 token：仅 enabled 时携带（开启生成、关闭作废），只解锁本会话。 */
+  token?: string;
 }
 
 export interface FollowupModeChangedPayload {
