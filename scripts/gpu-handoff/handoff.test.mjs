@@ -7,7 +7,117 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { matchEngine } from "./model.mjs";
 const entry = fileURLToPath(new URL("gpu-handoff.mjs", import.meta.url));
+// 引擎签名：三引擎正例，端口/id/密钥/路径形态任一不符即落回 GUI。
+test("matchEngine recognizes ninfer-serve, basalt and llama-server signatures", () => {
+  assert.equal(
+    matchEngine(
+      "/home/hank/Documents/ninfer/build/apps/ninfer-serve",
+      [
+        "/home/hank/Documents/ninfer/build/apps/ninfer-serve",
+        "/home/hank/Documents/ninfer/data/qwen4_35b_a3b_heretic_v2_a16.ninfer",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8080",
+        "--model-id",
+        "qwen4-35b-a3b",
+      ],
+      8080,
+      "qwen4-35b-a3b",
+    ),
+    "ninfer-serve",
+  );
+  assert.equal(
+    matchEngine(
+      "/home/hank/Documents/basalt/basalt-v0.12.0-linux-x64/.venv/bin/python",
+      [
+        "/home/hank/Documents/basalt/basalt-v0.12.0-linux-x64/.venv/bin/python",
+        "-m",
+        "serve.server",
+        "--engine-bin",
+        "/home/hank/Documents/basalt/basalt-v0.12.0-linux-x64/bin/basalt",
+        "--model",
+        "/home/hank/Documents/basalt/models/Muse-Glimmer-1.5-30B-Unbound-NVFP4.basalt",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--alias",
+        "muse-glimmer-1.5",
+        "--kv",
+        "int8",
+      ],
+      8080,
+      "muse-glimmer-1.5",
+    ),
+    "basalt",
+  );
+  // venv 软链：/proc/exe 解析为真实解释器，与 argv[0] 不同，仍按 argv[0] 命中。
+  assert.equal(
+    matchEngine(
+      "/home/hank/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/bin/python3.12",
+      [
+        "/home/hank/Documents/basalt/basalt-v0.12.0-linux-x64/.venv/bin/python",
+        "-m",
+        "serve.server",
+        "--port",
+        "8080",
+        "--alias",
+        "muse-glimmer-1.5",
+      ],
+      8080,
+      "muse-glimmer-1.5",
+    ),
+    "basalt",
+  );
+  assert.equal(
+    matchEngine(
+      "/home/hank/llama.cpp-muse15/build-muse15-cuda13/bin/llama-server",
+      [
+        "/home/hank/llama.cpp-muse15/build-muse15-cuda13/bin/llama-server",
+        "-m",
+        "/home/hank/data/model/Huihui-Qwen3.8-27B-abliterated-Q6_K_L.gguf",
+        "--port",
+        "8080",
+        "--alias",
+        "qwen3.8-27b",
+      ],
+      8080,
+      "qwen3.8-27b",
+    ),
+    "llama-server",
+  );
+});
+test("matchEngine rejects port/id/secret/path mismatches and unknown engines", () => {
+  const ninfer = "/opt/ninfer-serve";
+  const base = [ninfer, "/m.ninfer", "--port", "8080", "--model-id", "m1"];
+  assert.equal(matchEngine(ninfer, base, 8081, "m1"), null);
+  assert.equal(matchEngine(ninfer, base, 8080, "other"), null);
+  assert.equal(matchEngine(ninfer, [...base, "--api-key", "secret"], 8080, "m1"), null);
+  assert.equal(matchEngine(ninfer, [...base, "--api-key=secret"], 8080, "m1"), null);
+  assert.equal(matchEngine("ninfer-serve", ["ninfer-serve", ...base.slice(1)], 8080, "m1"), null);
+  assert.equal(matchEngine(ninfer, ["/opt/other", ...base.slice(1)], 8080, "m1"), null);
+  assert.equal(matchEngine(ninfer, ["ninfer-serve", ...base.slice(1)], 8080, "m1"), null);
+  assert.equal(matchEngine(ninfer, [ninfer, "/m.ninfer", "--port=8080", "--model-id", "m1"], 8080, "m1"), null);
+  assert.equal(matchEngine(ninfer, [ninfer, "/m.ninfer", "--port", "8080"], 8080, "m1"), null);
+  // python 但不是 serve.server；未知 exe；basalt 缺 --alias。
+  assert.equal(
+    matchEngine("/usr/bin/python3", ["/usr/bin/python3", "-m", "http.server", "--port", "8080"], 8080, "x"),
+    null,
+  );
+  assert.equal(matchEngine("/usr/bin/node", ["/usr/bin/node", "server.js", "--port", "8080"], 8080, "x"), null);
+  assert.equal(
+    matchEngine(
+      "/venv/bin/python3.11",
+      ["/venv/bin/python3.11", "-m", "serve.server", "--port", "8080"],
+      8080,
+      "x",
+    ),
+    null,
+  );
+});
 const run = (env, file, args, input = "") => {
   const child = spawn(file, args, { env, cwd: env.HOME, stdio: "pipe" });
   let out = "",

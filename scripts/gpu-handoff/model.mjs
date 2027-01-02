@@ -72,6 +72,36 @@ async function healthy(target, deadline) {
     return false;
   }
 }
+// 引擎签名：按 exe + argv 形态识别可直接重放的启动。idFlag 的取值须与
+// /v1/models 的 id 一致；端口只认 "--port <n>" 空格形式，等于形式不认、
+// 落回 GUI /start。签名不命中返回 null——宁可不直接重放，不误杀其它服务。
+const ENGINES = [
+  { name: "ninfer-serve", matches: (exe) => basename(exe) === "ninfer-serve", idFlag: "--model-id" },
+  {
+    name: "basalt",
+    // basalt 由 venv 的 python -m serve.server 拉起，--alias 即 /v1/models 的 id。
+    matches: (exe, argv) =>
+      /^python\d*(\.\d+)?$/.test(basename(exe)) && argv[1] === "-m" && argv[2] === "serve.server",
+    idFlag: "--alias",
+  },
+  { name: "llama-server", matches: (exe) => basename(exe) === "llama-server", idFlag: "--alias" },
+];
+function flagValue(argv, flag) {
+  const i = argv.indexOf(flag);
+  return i >= 0 ? argv[i + 1] : undefined;
+}
+export function matchEngine(exe, argv, port, id) {
+  // exe 是 /proc/exe 解析后的真实解释器或二进制；python 经 venv 软链时与
+  // argv[0] 不同。签名按 argv[0] 判定，spawn 也重放 argv[0]——直接用真实
+  // 解释器会丢 venv 的 site-packages，找不到 serve.server。
+  if (!isAbsolute(exe) || !isAbsolute(argv[0])) return null;
+  if (argv.some((x) => /^--.*(?:api-key|password|secret|token)(?:=|$)/i.test(x))) return null;
+  const engine = ENGINES.find((e) => e.matches(argv[0], argv));
+  if (!engine) return null;
+  if (Number(flagValue(argv, "--port")) !== port) return null;
+  if (flagValue(argv, engine.idFlag) !== id) return null;
+  return engine.name;
+}
 async function capture(pid, port, id) {
   // 只重放目标实例的绝对路径及运行所需变量。旧版完整 environ 中可能包含用户凭据。
   const root = "/proc/" + pid;
@@ -79,16 +109,8 @@ async function capture(pid, port, id) {
   const exe = await readlink(root + "/exe");
   const argv = (await readFile(root + "/cmdline", "utf8")).split("\0");
   argv.pop();
-  if (
-    !ref ||
-    basename(exe) !== "ninfer-serve" ||
-    !isAbsolute(exe) ||
-    argv[0] !== exe ||
-    Number(argv[argv.indexOf("--port") + 1]) !== port ||
-    argv[argv.indexOf("--model-id") + 1] !== id ||
-    argv.some((x) => /^--.*(?:api-key|password|secret|token)(?:=|$)/i.test(x))
-  )
-    return null;
+  const engine = matchEngine(exe, argv, port, id);
+  if (!ref || !engine) return null;
   const env = {};
   for (const item of (await readFile(root + "/environ", "utf8")).split("\0")) {
     const i = item.indexOf("="),
@@ -102,7 +124,8 @@ async function capture(pid, port, id) {
   }
   const cwd = await readlink(root + "/cwd");
   if (!(await alive(ref))) throw Error("instance_changed");
-  return { exe, args: argv.slice(1), cwd, env };
+  // 重放 argv[0] 而非解析后的 exe：venv 软链的 python 必须原样启动。
+  return { engine, exe: argv[0], args: argv.slice(1), cwd, env };
 }
 export async function inspect(cfg) {
   const url = new URL(cfg.healthUrl);
@@ -151,7 +174,8 @@ export async function releaseGpu(cfg, t) {
   if (!(await gpuFree(cfg, Date.now() + cfg.vramWaitMs))) throw Error("gpu_busy_or_unknown");
 }
 async function launchDirect(launch) {
-  if (!launch || !isAbsolute(launch.exe) || basename(launch.exe) !== "ninfer-serve")
+  // engine 由 capture 时的签名核定，spawn 只重放捕获到的 argv / env / cwd。
+  if (!launch || !isAbsolute(launch.exe) || !ENGINES.some((e) => e.name === launch.engine))
     throw Error("no_verified_launch");
   const child = spawn(launch.exe, launch.args, {
     env: launch.env,
